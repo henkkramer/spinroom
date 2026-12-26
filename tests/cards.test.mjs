@@ -204,3 +204,30 @@ test("composer-first results require corroborating credits and a unique title", 
   assert(!sameRecording(card, single));
   assert(!sameRecording(card, { ...expected, artist: "Composer" }));
 });
+
+test("Transport can show a verified subset of Browse credits with extra performers", () => {
+  const card = {
+    title: "Test tune",
+    artist: "Singer",
+    credits: "Writer, Producer, Guest, Singer, Two & Three, Band",
+    imageKey: "cover",
+  };
+  const plays = (artist, imageKey = "cover", title = card.title) =>
+    sameRecording(card, { title, artist }, imageKey);
+  assert(plays("Singer / Guest"));
+  assert(plays("Singer / Two & Three / Band / Guest"));
+  assert(plays("Guest / Singer"));
+  assert(!plays("Singer / Guest", "different"));
+  assert(!plays("Singer / Guest", ""));
+  assert(!plays("Singer / Guest", "cover", "Other song"));
+  assert(!plays("Singer / Unknown"));
+  assert(!plays("Writer / Producer"));
+  assert(!plays("Singer / Two"));
+  assert(!plays("Singer / Guest vocalist"));
+  assert(!plays("Singer/Guest"));
+  const duet = { ...card, artist: "Singer, Band" };
+  const match = (artist) =>
+    sameRecording(duet, { title: card.title, artist }, "cover");
+  assert(match("Band / Guest / Singer"));
+  assert(!match("Singer / Guest"));
+});

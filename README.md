@@ -72,6 +72,8 @@ The first listen defaults to **30 seconds**. Both listening intervals accept 5, 
 
 The shared clock starts once Roon reports the matching recording playing. Buffering and manual pauses preserve the remaining time. At zero Spinroom pauses the song. Pay one physical token at the table and tap **Buy** on any participating phone to continue from that point. Each purchase adds one listen for the same team. The app counts tokens spent on the current card and leaves balances to the players. **Full song** lets Roon play through without a timer.
 
+Roon sometimes shows extra performers during playback and leaves out writers listed in search results. For a slash-separated list with extra performers, Spinroom checks the title and artwork, looks for the card’s performers and verifies each name against the selected recording’s credits. If Spinroom cannot confirm the recording, check playback in Roon. The timer cannot stop an unverified song.
+
 ### Choose how to play
 
 In **Game settings**, choose a game and enter team names. Each player opens the invitation on their phone and taps their team before the first card. A solo player can use their name as a team. Team selection locks during a guarded turn. A new game clears scores, team selections and the draw history. Scores and starter cards last for the current game and clear when the server restarts.

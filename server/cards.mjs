@@ -464,16 +464,22 @@ export function sameRecording(card, playing, imageKey) {
   if (!playing.artist) return false;
   if (card.credits && lineup(card.credits) === lineup(playing.artist))
     return true;
-  // A manual link may keep the printed performer but play another recording.
-  // Transport can show only its leading act. Require the exact Browse artwork
-  // key as corroboration before using that shorter credit to control playback.
-  if (
-    imageKey &&
-    imageKey === card.imageKey &&
-    card.credits &&
-    edgeCredit(card.credits, playing.artist)
-  )
-    return true;
+  // Only accept a shortened Browse credit with the same artwork.
+  if (imageKey && imageKey === card.imageKey && card.credits) {
+    // A manual link may play a different lead act from the printed answer.
+    if (edgeCredit(card.credits, playing.artist)) return true;
+    // Transport can list the performers as "Act / Guest" while Browse
+    // includes writers too. Keep band names containing "&" or "/" intact.
+    const acts = playing.artist.split(/\s+\/\s+/).map(stripThe);
+    if (acts.length > 1) {
+      const selected = credits(card.credits);
+      if (
+        acts.every((act) => act && selected.includes(act)) &&
+        credits(card.artist).every((act) => acts.includes(act))
+      )
+        return true;
+    }
+  }
   // Browse and Transport can use different separators and ordering for
   // the same collaboration. Require the complete line, never a lone writer.
   const collaborators = (s) =>

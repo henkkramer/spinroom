@@ -204,6 +204,68 @@ test("remote invite, guest scan, hidden answer, pause, replay and disconnect lea
   );
   assert(!f.home.card);
 });
+test("a private scan times a collaboration even when Transport omits the writers", async (t) => {
+  const artist = "Writer, Producer, Singer, Guest, Duo & Friends";
+  const f = await setup(t, {
+    room: {
+      mode: "cards",
+      id: "home",
+      game: { teams: [], rotate: true, duration: 5, extra: null },
+    },
+    cards: {
+      "nl/aaaa0001/00001": { title: song, artist, performer: "Singer" },
+    },
+  });
+  const c = await f.listen();
+  const { browse, load } = f.browse;
+  f.browse.load = (req, cb) =>
+    load(req, (err, page) =>
+      cb(err, {
+        items: page.items.map((row) =>
+          row.item_key === "track"
+            ? { ...row, subtitle: artist, image_key: "cover" }
+            : row,
+        ),
+      }),
+    );
+  // Play Now succeeds before the receiver sends the playback update.
+  f.browse.browse = (req, cb) =>
+    req.item_key === "play" ? cb(false, {}) : browse(req, cb);
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: Date.now() });
+  const { body } = await f.post(c.path + "scan", {
+    code: "hitstergame.com/nl/00001",
+  });
+  assert(body.round);
+  const room = f.device.live.room;
+  const status = () => room.snapshot({ host: false });
+  f.virtual.now_playing = {
+    three_line: { line1: song, line2: "Singer / Duo & Friends / Guest" },
+    image_key: "cover",
+  };
+  f.virtual.state = "loading";
+  f.player.emit("change");
+  t.mock.timers.tick(1000);
+  assert.equal(status().timer.remainingMs, 5000);
+  f.virtual.state = "playing";
+  f.player.emit("change");
+  assert(status().active && status().timer.running);
+  assert(
+    !/Blue Monday|Singer|Guest|Writer|cover/.test(JSON.stringify(status())),
+  );
+  t.mock.timers.tick(4999);
+  assert.equal(f.virtual.state, "playing");
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(f.virtual.state, "paused");
+  assert.equal(status().timer.remainingMs, 0);
+  assert(!status().timer.issue);
+  assert.deepEqual(
+    f.logs.filter((x) => x.action),
+    [{ id: "remote", action: "pause" }],
+  );
+  assert.equal(f.local.state, "paused");
+});
 test("home priority and dynamic output grouping fail closed, including mid-search", async (t) => {
   const f = await setup(t, { device: { core: "core", id: "phone" } });
   f.local.state = "playing";
