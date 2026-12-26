@@ -144,7 +144,8 @@ export function TurnFace({ room, send, pending }: Props) {
         ? "Pick a gap to reveal"
         : "Waiting for " + (room.team || "the team");
   else if (ready && b.tapped) {
-    caption = "Waiting for everyone";
+    caption =
+      ready.ready === ready.total ? "Waiting for host" : "Waiting for everyone";
     action = caption;
   } else if (b.result) caption = "Turn complete";
   return (

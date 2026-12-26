@@ -164,8 +164,11 @@ export class CardClock {
       this.stop();
       // Play Now can be acknowledged before the zone has replaced the
       // previous item. Never send a pause to that item, even on a quick tap.
-      if (matches && status.state === "paused" && this.seconds && !this.left)
-        this.expired = true;
+      if (matches && status.state === "paused") {
+        this.holding = false;
+        if (this.confirmed && !this.resuming) this.pauseRequested = false;
+        if (this.seconds && !this.left) this.expired = true;
+      }
       if (!this.confirmed && !this.startup) {
         this.startup = setTimeout(() => {
           if (!this.current || this.confirmed) return;
@@ -183,9 +186,22 @@ export class CardClock {
       clearTimeout(this.startup);
       this.issue = "";
     }
+    // A pending flip takes priority over starting a timer, even if a
+    // timeline placement has already scored while the song was loading.
+    if (this.pauseRequested && !this.pending) {
+      this.pauseRequested = false;
+      this.stop();
+      void this.pause().finally(() => {
+        if (this.current && this.card.turn?.result) {
+          this.close();
+          this.room.changed();
+        }
+      });
+      return;
+    }
     // Transport events can arrive while a buzzer pause is still in flight.
     // A held or settled turn must never restart the listening deadline.
-    if (this.card.turn?.buzz || this.card.turn?.result) {
+    if (this.holding || this.card.turn?.buzz || this.card.turn?.result) {
       this.stop();
       return;
     }
@@ -193,10 +209,25 @@ export class CardClock {
       this.since = Date.now();
       this.timer = setTimeout(() => this.expire(), this.left).unref();
     }
-    if (this.pauseRequested && !this.pending) {
-      this.pauseRequested = false;
-      void this.pause();
+  }
+  pauseForFlip() {
+    if (
+      !this.current ||
+      this.room.selecting ||
+      this.holding ||
+      this.pauseRequested
+    )
+      return;
+    const status = this.room.player.status();
+    if (!status.zone || !this.sameOutput(status)) return;
+    // Stop the clock at the tap, without waiting for Roon's transport reply.
+    this.stop();
+    if (!this.confirmed || this.resuming || status.state === "loading") {
+      this.pauseRequested = true;
+      return;
     }
+    if (!this.pending && this.matches(status) && status.state === "playing")
+      return this.pause();
   }
   expire() {
     this.stop();
@@ -212,11 +243,13 @@ export class CardClock {
   }
   async pause() {
     this.pending = true;
+    this.holding = true;
     this.issue = "";
     this.room.changed();
     try {
       await this.room.player.control("pause");
     } catch {
+      this.holding = false;
       this.issue =
         "Roon couldn’t pause this card. Check the zone or tap Pause again.";
     } finally {
@@ -264,7 +297,29 @@ export class CardClock {
     check(this.matches(status), "That card is no longer playing.", 409);
     if (action === "pause") return this.pause();
     check(!this.expired, "Buy extra time to continue this card.", 409);
-    await this.room.player.control("play");
+    await this.resume();
+  }
+  async resume(extra) {
+    this.resuming = true;
+    this.pending = true;
+    this.room.changed();
+    try {
+      await this.room.player.control("play");
+      if (this.current && extra !== undefined) {
+        this.purchases++;
+        this.begin(extra);
+      }
+    } catch (error) {
+      this.pauseRequested = false;
+      throw error;
+    } finally {
+      this.resuming = false;
+      this.pending = false;
+      if (this.current) {
+        if (this.pauseRequested) this.sync();
+        this.room.changed();
+      }
+    }
   }
   async buy({ round, purchases }) {
     const status = this.room.player.status();
@@ -277,19 +332,8 @@ export class CardClock {
       409,
     );
     const seconds = this.room.game.extra ?? this.card.initial;
-    this.pending = true;
-    this.room.changed();
-    try {
-      // Resume the same recording, never search again or restart the track.
-      await this.room.player.control("play");
-      if (this.current) {
-        this.purchases++;
-        this.begin(seconds);
-      }
-    } finally {
-      this.pending = false;
-      if (this.current) this.room.changed();
-    }
+    // Resume the same recording, never search again or restart the track.
+    await this.resume(seconds);
   }
 }
 

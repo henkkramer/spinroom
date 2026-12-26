@@ -13,6 +13,7 @@ import {
   ListMusic,
   LoaderCircle,
   LockKeyhole,
+  LockKeyholeOpen,
   Play,
   QrCode,
   RotateCcw,
@@ -552,7 +553,15 @@ export function Cards({
                   aria-label={room.host ? "Host settings" : "Host access"}
                   onClick={settings}
                 >
-                  <LockKeyhole />
+                  {room.host ? (
+                    <LockKeyholeOpen
+                      size={18}
+                      color="#12724b"
+                      strokeWidth={2.5}
+                    />
+                  ) : (
+                    <LockKeyhole />
+                  )}
                 </button>
               </div>
             </div>

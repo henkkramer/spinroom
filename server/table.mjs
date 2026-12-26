@@ -225,7 +225,7 @@ export class Table {
       letters: {},
       redraws: continued?.turn.redraws ?? 0,
       tapped: new Set(),
-      scanner: this.rules.pass ? scanner : undefined,
+      scanner,
       // Only teams with a playing phone at the deal can buzz or vote.
       contenders: this.buzzGame ? this.buzzerTeams(scanner) : undefined,
       voters: this.guardedClassic
@@ -331,6 +331,19 @@ export class Table {
       mine !== this.room.card.team
     );
   }
+  onTurn(user) {
+    const { card } = this.room;
+    const mine = this.team(user);
+    if (this.rules.pass || !card.team) return card.turn.scanner === user;
+    if (mine) return mine === card.team;
+    // The scanner stands in for a team playing at the table without a phone.
+    return (
+      card.turn.scanner === user &&
+      ![...this.room.players.keys()].some(
+        (phone) => this.team(phone) === card.team,
+      )
+    );
+  }
   reveal(user) {
     const { card } = this.room;
     const turn = card.turn;
@@ -341,13 +354,17 @@ export class Table {
       "Wait for the shared reveal.",
       403,
     );
-    // Record the lock before returning any answer, including private peeks.
-    // Taps are local state changes and never compete for the Roon command lane.
+    // Lock the guess synchronously, including on private peeks. Only a
+    // player on turn can interrupt playback with a flip.
     if ((!turn.voters || turn.voters.has(user)) && !turn.tapped.has(user)) {
       turn.tapped.add(user);
+      if (!peek && this.onTurn(user)) this.room.clock.pauseForFlip();
+      // A playing host gives approval with the same tap as their vote.
+      // A spectator host can still release the card once everyone is ready.
+      if (user.host) turn.hostApproved = true;
       if (
         turn.voters?.size === turn.tapped.size &&
-        this.rules.reveal !== "together"
+        (this.rules.reveal !== "together" || turn.hostApproved)
       )
         turn.released = true;
       this.room.changed();
@@ -516,7 +533,7 @@ export class Table {
     );
   }
   async finish(result, team, date) {
-    const { card, clock, player } = this.room;
+    const { card, clock } = this.room;
     const turn = card.turn;
     if (date) {
       const saved = this.room.library.date(card.key);
@@ -543,11 +560,10 @@ export class Table {
       !this.winner
     );
     turn.buzz = undefined;
-    const status = player.status();
     clock.stop();
-    if (clock.matches(status) && status.state === "playing" && !clock.pending)
-      await clock.pause();
-    clock.close();
+    await clock.pauseForFlip();
+    // A very fast flip may precede the matching Roon playback event.
+    if (!clock.pauseRequested) clock.close();
   }
   async act(user, action, body) {
     const { room } = this;
@@ -726,9 +742,10 @@ export class Table {
         );
         turn.released = true;
         if (this.buzzGame) await this.finish("missed");
-        else if (rules.style === "timeline" && turn.gap) {
-          const date = room.library.date(card.key);
+        else if (rules.style === "timeline") {
+          const date = turn.gap && room.library.date(card.key);
           if (date) await this.scorePlacement(date.year);
+          else room.clock.pauseForFlip();
         }
         break;
       case "end-turn":

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { useClock } from "./game";
 import {
   BellRing,
@@ -32,6 +33,7 @@ export function CardFace({
   flip,
   pending,
 }: FaceProps) {
+  const touch = useRef<{ x: number; y: number; action: string } | null>(null);
   const board = room.board!;
   const timer = room.timer;
   const c = board.contest;
@@ -90,6 +92,35 @@ export function CardFace({
       aria-busy={pending}
       aria-label={song ? (flip ? "Hide song" : "Song revealed") : action}
       onClick={flip}
+      onTouchStart={(event) => {
+        const finger = event.touches[0];
+        touch.current =
+          flip && !pending && event.touches.length === 1
+            ? { x: finger.clientX, y: finger.clientY, action }
+            : null;
+      }}
+      onTouchMove={(event) => {
+        const start = touch.current;
+        const finger = event.touches[0];
+        if (
+          start &&
+          (event.touches.length !== 1 ||
+            Math.hypot(finger.clientX - start.x, finger.clientY - start.y) > 10)
+        )
+          touch.current = null;
+      }}
+      onTouchCancel={() => {
+        touch.current = null;
+      }}
+      onTouchEnd={(event) => {
+        const start = touch.current;
+        touch.current = null;
+        if (!start || !event.cancelable || event.touches.length) return;
+        // Handle a tap before Safari blurs the answer field and moves the disc.
+        // Cancel only its follow-up click, leaving scroll and keyboard input native.
+        event.preventDefault();
+        if (start.action === action && !pending) flip?.();
+      }}
     >
       {!song ? (
         <div className="front" key="front">

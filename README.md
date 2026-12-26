@@ -60,7 +60,7 @@ The original eight-digit code works until you change it. Afterward `host.json` h
 
 ## Phone layouts
 
-Tap the lock next to the playback device to open **Host settings**. Enter the host PIN if prompted. **Card player layout** switches every phone in the room between **Vinyl** (clock on the record) and **Sleeve** (clock beside the record). Vinyl is the default. Changing the layout keeps the current turn, guesses, scores and remaining time. A private listening session inherits the home choice and keeps its changes separate.
+The lock next to the playback device is green and open on a host phone and closed for guests. Tap it to open **Host settings**. Enter the host PIN if prompted. **Card player layout** switches every phone in the room between **Vinyl** (clock on the record) and **Sleeve** (clock beside the record). Vinyl is the default. Changing the layout keeps the current turn, guesses, scores and remaining time. A private listening session inherits the home choice and keeps its changes separate.
 
 The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. Tap the mode name or Spinroom wordmark for the game menu. The host can also use the sliders for **Game settings** and the QR button for invitations. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
 
@@ -93,9 +93,9 @@ Reloading the same browser restores an outstanding confirmation or vote. If a ne
 
 ### Reveals and private peeks
 
-Finish your guess before tapping the card. **Tap to reveal** ends answer entry on that phone for the rest of the card. Hiding the answer or reloading the page keeps the lock in place. Teammates who have yet to tap can still submit the team’s shared answer.
+Finish your guess before tapping the card. One tap by a player on the active team pauses the matching recording and freezes the listening clock. When playing without teams or passing one phone, the scanning phone controls this pause. Opponents can peek without interrupting playback when peeks are enabled. **Tap to reveal** ends answer entry on that phone for the rest of the card. Hiding the answer or reloading the page keeps the lock in place. Teammates who have yet to tap can still submit the team’s shared answer.
 
-In guarded Classic the ready count includes every connected team member when the card starts, including a host who joined a team. A neutral host, spectators, TVs, extra tabs in the same browser and library pages do not add votes. With no teams, each connected game session counts. In pass-the-phone play, only the scanner taps. A disconnected player can return in the same browser. If a player leaves permanently, the host can end or redraw the turn without revealing it. **Host reveals after everyone taps** adds a final host confirmation.
+In guarded Classic the ready count includes every connected team member when the card starts, including a host who joined a team. A neutral host, spectators, TVs, extra tabs in the same browser and library pages do not add votes. With no teams, each connected game session counts. In pass-the-phone play, only the scanner taps. A disconnected player can return in the same browser. If a player leaves permanently, the host can end or redraw the turn without revealing it. With **Host and all players tap to reveal**, a playing host’s single tap also counts as approval, in any order. A host watching from the sidelines taps once after all players are ready.
 
 With **Opponents can peek first**, the team on turn or a neutral host starts the song. Opponents’ cards start face-down. Each opponent can tap to peek privately and tap again to hide the song. In Classic, the first peek also counts toward the shared reveal. In Timeline a private peek keeps the song hidden from the active team until the shared flip. **One-letter hints for tokens** lets the team spend a physical token for the first letter of the artist or title.
 
@@ -159,7 +159,7 @@ Preserve the incoming Host header and allow streaming responses on `/api/events`
 1. The host chooses **Card player** and taps the QR icon in the header to invite players. Guests can also open the same app URL on Wi-Fi. Only the host needs a code.
 2. On any participating phone, tap **Scan a card**, allow camera access and center the printed QR. A photo and pasted card link also work. Images stay on the phone.
 3. A match immediately invokes Play Now in the selected zone and can replace the current music. Use a dedicated zone or queue and turn off Roon Radio if you want to avoid automatic follow-on music.
-4. In the default Classic game, tap the face-down record to see the song and artist on that phone. Tap again to hide them. The next successful scan deals a new face-down card to every phone. Separate Roon remotes, TV displays and streamers may show the answer.
+4. In the default Classic game, tap the face-down record once to see the song and artist on that phone. Tap again to hide them. The next successful scan deals a new face-down card to every phone. Separate Roon remotes, TV displays and streamers may show the answer.
 
 In private flip mode, an unresolved scan opens **Link this card** on the scanning phone. Choose a result or search by title or artist. The selection starts playback and saves the link for everyone. A player who wants to guess can hand their phone to someone else for this step. In guarded Classic, Timeline and Buzzer, use the host library to resolve missing recordings between games so suggestions cannot spoil the turn.
 

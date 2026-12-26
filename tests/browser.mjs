@@ -28,6 +28,7 @@ try {
   async function visit(width, height, path = "") {
     const page = await browser.newPage({
       viewport: { width, height },
+      hasTouch: true,
       reducedMotion: "reduce",
     });
     page.setDefaultTimeout(8000);
@@ -60,6 +61,8 @@ try {
   };
   const host = await visit(1366, 920);
   const guest = await visit(390, 844, "/?guest");
+  await host.locator("header .lucide-lock-keyhole-open").waitFor();
+  await guest.locator("header .lucide-lock-keyhole").waitFor();
   await capture(host, "desktop");
   await capture(guest, "guest");
   await host.setViewportSize({ width: 375, height: 667 });
@@ -77,6 +80,8 @@ try {
   await button(host, "Play").click();
   await button(host, "Card player").click();
   await button(guest, "Scan a card").waitFor();
+  await host.locator(".hostLock .lucide-lock-keyhole-open").waitFor();
+  await guest.locator(".hostLock .lucide-lock-keyhole").waitFor();
   assert.equal(await button(guest, "Check without playing").count(), 0);
   await button(host, "Invite guests").click();
   await host.getByText("Join the game").waitFor();
@@ -130,10 +135,20 @@ try {
   await button(host, "Scan a card").waitFor();
   await button(host, "Game menu").click();
   await button(host, "Try a sample").click();
-  await button(host, "Reveal song").click();
+  let flips = 0;
+  host.on("request", (r) => {
+    if (r.url().endsWith("/api/reveal")) flips++;
+  });
+  await host.locator(".cardFace .vinylDisc").tap();
   await host.getByText("September", { exact: true }).waitFor();
+  await button(host, "Play").waitFor();
+  await host.waitForTimeout(380);
+  assert.equal(flips, 1);
+  assert(await button(host, "Hide song").isVisible());
   assert(!(await guest.locator("body").innerText()).includes("September"));
-  await button(host, "Hide song").click();
+  await button(host, "Hide song").tap();
+  await button(host, "Reveal song").waitFor();
+  assert.equal(flips, 1);
   await button(guest, "Reveal song").click();
   await guest.getByText("September", { exact: true }).waitFor();
   assert(!(await host.locator("body").innerText()).includes("September"));

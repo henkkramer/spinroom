@@ -7,6 +7,7 @@ import {
   ListMusic,
   LoaderCircle,
   LockKeyhole,
+  LockKeyholeOpen,
   Pause,
   Play,
   Plus,
@@ -451,7 +452,11 @@ function App() {
               aria-label={room.host ? "Host settings" : "Host access"}
               onClick={() => show("settings")}
             >
-              <LockKeyhole size={18} />
+              {room.host ? (
+                <LockKeyholeOpen size={18} color="#12724b" strokeWidth={2.5} />
+              ) : (
+                <LockKeyhole size={18} />
+              )}
             </button>
           </div>
         </header>

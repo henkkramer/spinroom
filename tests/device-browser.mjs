@@ -220,6 +220,9 @@ try {
     assert(!(await host.locator("body").innerText()).includes(song));
     await button(guest, "Reveal song").click();
     await guest.getByText(song, { exact: true }).waitFor();
+    await button(host, "Play").waitFor();
+    assert.equal(sys.virtual.state, "paused");
+    await host.waitForFunction(() => !window.signal());
     assert(!(await host.locator("body").innerText()).includes(song));
     assert(
       await host.evaluate(

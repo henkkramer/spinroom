@@ -358,3 +358,92 @@ test("buffering preserves the clock, paused purchases expire with the room and o
   assert.equal(player.state, "paused");
   assert.equal(status().nextTeam, "Blue");
 });
+
+test("The scanning phone's first flip pauses immediately, even during startup", async (t) => {
+  const { room, player, status, run, scan, advance } = await setup(t, null);
+  let picked;
+  player.select = async (track) => {
+    picked = track;
+  };
+  const { round } = await scan(a);
+  await run("reveal", { round }, guest);
+  assert.equal(player.state, "playing");
+  assert.notEqual(player.current, picked);
+  assert(status().timer.pending);
+  player.current = picked;
+  player.state = "playing";
+  player.emit("change");
+  await advance(0);
+  assert.equal(player.state, "paused");
+  assert.equal(status().timer.remainingMs, 30000);
+  assert.equal(room.clock.pending, false);
+});
+
+test("A flip freezes the timer before a slow pause reply and never sends duplicate pauses", async (t) => {
+  const { player, status, run, scan, advance } = await setup(t, null);
+  const { round } = await scan(a);
+  await advance(1350);
+  const latch = Promise.withResolvers();
+  let calls = 0;
+  const control = player.control.bind(player);
+  player.control = async (action) => {
+    calls++;
+    await latch.promise;
+    await control(action);
+  };
+  await run("reveal", { round }, host);
+  assert.equal(calls, 0);
+  const answer = await run("reveal", { round }, guest);
+  assert.equal(answer.artist, "ABBA");
+  assert.equal(calls, 1);
+  assert(!status().timer.running);
+  player.emit("change");
+  await advance(3500);
+  await run("reveal", { round }, guest);
+  assert.equal(calls, 1);
+  assert.equal(status().timer.remainingMs, 28650);
+  latch.resolve();
+  await advance(0);
+  assert.equal(player.state, "paused");
+});
+
+test("A flip cannot stop a replacement recording or a later card", async (t) => {
+  const { player, run, scan } = await setup(t, null);
+  const { round } = await scan(a);
+  await player.select(
+    { title: "Other", artist: "Somebody", duration: 70 },
+    "now",
+  );
+  await run("reveal", { round }, guest);
+  assert.equal(player.state, "playing");
+  await scan(b);
+  await assert.rejects(run("reveal", { round }, guest), { status: 409 });
+  assert.equal(player.state, "playing");
+});
+
+test("A flip during an extra listen request holds the resumed track without another purchase", async (t) => {
+  const { player, status, run, scan, advance, buy } = await setup(t);
+  const { round } = await scan(a);
+  await advance(5000);
+  assert(status().timer.canBuy);
+  const gate = Promise.withResolvers();
+  const playing = Promise.withResolvers();
+  const original = player.control.bind(player);
+  player.control = async (action) => {
+    if (action === "play") {
+      playing.resolve();
+      await gate.promise;
+    }
+    await original(action);
+  };
+  const purchase = buy();
+  await playing.promise;
+  await run("reveal", { round }, guest);
+  gate.resolve();
+  await purchase;
+  await advance(0);
+  assert.equal(player.state, "paused");
+  assert(!status().timer.running);
+  assert(!status().timer.pending);
+  assert.equal(status().timer.purchases, 1);
+});

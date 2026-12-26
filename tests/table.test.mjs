@@ -216,6 +216,7 @@ test("Timeline waits only for missing years and ignores manual verdicts for lock
   await send(host, "release");
   assert.equal(state().board.result, undefined);
   assert.equal(state().board.answer.year, undefined);
+  assert.equal(state().state, "paused");
   await assert.rejects(send(host, "end-turn", { won: false }));
   await assert.rejects(send(one, "end-turn", { year: 2014 }), { status: 403 });
   await assert.rejects(send(host, "end-turn", { year: 99 }));
@@ -880,4 +881,88 @@ test("A rejected claim ends the song without awarding a point or resuming audio"
   );
   assert.equal(state(one).board.canDeal, true);
   await assert.rejects(send(two, "buzz"), { status: 409 });
+});
+
+test("The active team's first tap holds Classic while opponents peek silently", async (t) => {
+  const { room, state, send } = await setup(t, {
+    style: "classic",
+    reveal: "opponents",
+  });
+  const transport = room.player.control.bind(room.player);
+  let pauses = 0;
+  room.player.control = async (action) => {
+    if (action === "pause") pauses++;
+    return transport(action);
+  };
+  await send(one, "scan", { code: a });
+  for (let i = 0; i < 2; i++)
+    assert.equal((await send(two, "reveal")).title, "Waterloo");
+  assert.equal(state().state, "playing");
+  assert.equal(pauses, 0);
+  assert(state().timer.running);
+  await send(one, "reveal");
+  assert.equal(pauses, 1);
+  assert.equal(state().state, "paused");
+  assert(!state().timer.running);
+  assert(!state(one).board.answer);
+  assert(!state(one).board.canAnswer);
+  assert.equal(state(one).board.readiness.ready, 2);
+  await send(one, "reveal");
+  await send(other, "reveal");
+  assert.equal(state(one).board.answer.title, "Waterloo");
+  assert.equal(pauses, 1);
+});
+
+test("A playing host's one Classic tap also approves a shared reveal in either order", async (t) => {
+  for (const hostFirst of [true, false]) {
+    const { state, send, join } = await setup(t, {
+      style: "classic",
+      reveal: "together",
+    });
+    await join(host, "A");
+    await send(host, "scan", { code: a });
+    const order = hostFirst ? [host, one, two, other] : [two, one, other, host];
+    for (const [i, user] of order.entries()) {
+      await send(user, "reveal");
+      assert.equal(
+        state().state,
+        i === 0 && user === two ? "playing" : "paused",
+      );
+      if (i < 3) {
+        assert(!state(host).board.answer);
+        assert.equal(state(one).board.readiness.ready, i + 1);
+        assert(!state(host, true).board.answer);
+      }
+    }
+    assert.equal(state(host).board.answer.title, "Waterloo");
+    assert.equal(state(host, true).board.answer.title, "Waterloo");
+  }
+});
+
+test("An opposing host can flip privately without pausing the active guest's card", async (t) => {
+  const { state, send, join } = await setup(t, {
+    style: "classic",
+    reveal: "private",
+    guard: false,
+  });
+  await join(host, "B");
+  await send(host, "scan", { code: a });
+  assert.equal((await send(host, "reveal")).title, "Waterloo");
+  assert.equal(state().state, "playing");
+  assert(!state(one).board.answer);
+  assert.equal((await send(one, "reveal")).title, "Waterloo");
+  assert.equal(state().state, "paused");
+  assert(!state(one).timer.running);
+  assert(!state(other).board.answer);
+});
+
+test("Timeline peeks never pause, but a paper reveal holds the song during scoring", async (t) => {
+  const { state, send } = await setup(t, { reveal: "opponents" });
+  await send(one, "scan", { code: a });
+  await send(two, "reveal");
+  assert.equal(state().state, "playing");
+  await send(host, "release");
+  assert.equal(state().state, "paused");
+  assert(!state().timer.running);
+  assert.equal(state(one).board.answer.title, "Waterloo");
 });

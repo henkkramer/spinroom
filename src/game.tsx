@@ -233,7 +233,7 @@ export function GameForm({
               )}
               <option value="together">
                 {rules.style === "classic"
-                  ? "Host reveals after everyone taps"
+                  ? "Host and all players tap to reveal"
                   : "Active team or host flips"}
               </option>
               {!rules.pass && (
@@ -244,8 +244,8 @@ export function GameForm({
         )}
         {rules.reveal === "opponents" && (
           <small>
-            Join teams before scanning. Opponents can tap to peek and tap again
-            to hide the answer.
+            Join teams before scanning. Opponents can peek and hide the answer
+            without pausing playback.
           </small>
         )}
         {rules.style !== "classic" && (
@@ -292,7 +292,7 @@ export function GameForm({
         {toggle("guard", "Guard the live card", requiredGuard)}
         <small>
           {guardedClassic
-            ? "Each playing phone taps once to lock its answer. The card stays hidden until everyone is ready. The host ends the turn or allows a redraw."
+            ? "Each playing phone taps once to lock its answer. The active team’s tap pauses the song. The card stays hidden until everyone is ready."
             : requiredGuard
               ? "The host finishes each turn or allows a redraw."
               : "Guarding blocks a second scan until the host ends the turn."}

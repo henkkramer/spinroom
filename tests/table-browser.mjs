@@ -41,6 +41,7 @@ try {
   const visit = async (width, path) => {
     const context = await browser.newContext({
       viewport: { width, height: width > 800 ? 900 : 844 },
+      hasTouch: true,
       reducedMotion: "reduce",
     });
     const page = await context.newPage();
@@ -137,8 +138,9 @@ try {
   await deal(blue, "90001", true);
   await text(teammate, "1 redraw this turn");
   await checkDj(screen, "Alex", "Jo");
-  await click(gold, "Peek at answer");
+  await gold.locator(".cardFace .vinylDisc").tap();
   await text(gold, "Waterloo");
+  await button(host, "Pause").waitFor();
   await click(gold, "Hide song");
   assert(!(await blue.locator("body").innerText()).includes("Waterloo"));
   assert.equal(await button(blue, "Scan next card").count(), 0);
@@ -199,7 +201,8 @@ try {
   await click(gold, "Hide song");
   await text(blue, "1 of 3 ready");
   await blue.getByPlaceholder("Title and artist").fill("unsubmitted draft");
-  await click(blue, "Reveal song");
+  await blue.locator(".cardFace .vinylDisc").tap();
+  await button(host, "Play").waitFor();
   await text(copy, "2 of 3 ready");
   await button(blue, "Waiting for everyone").waitFor();
   assert.equal(await button(blue, "Lock answer").count(), 0);
