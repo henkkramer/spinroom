@@ -1,0 +1,41 @@
+name: spinroom
+services:
+  player:
+    image: spinroom:local
+    build: .
+    network_mode: host
+    restart: unless-stopped
+    cpuset: "${CPUSET:-0-1}"
+    cpus: 0.50
+    cpu_shares: 128
+    mem_limit: 256m
+    pids_limit: 48
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - state:/state
+    environment:
+      BIND: "${BIND:-127.0.0.1}"
+      PORT: "${PORT:-3220}"
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
+      ROON_HOST: "${ROON_HOST:-127.0.0.1}"
+      ROON_PORT: "${ROON_PORT:-9330}"
+      ROON_EXTENSION_ID: "${ROON_EXTENSION_ID:-org.spinroom.player}"
+      CONTACT_EMAIL: "${CONTACT_EMAIL:-}"
+      ONLINE_LOOKUP: "${ONLINE_LOOKUP:-true}"
+      LEGACY_EDITIONS: "${LEGACY_EDITIONS:-}"
+      CARD_DECKS: "${CARD_DECKS:-}"
+      ROON_MENU_LIBRARY: "${ROON_MENU_LIBRARY:-}"
+      ROON_MENU_SETTINGS: "${ROON_MENU_SETTINGS:-}"
+      ROON_MENU_PROFILE: "${ROON_MENU_PROFILE:-}"
+      ROON_MENU_TRACKS: "${ROON_MENU_TRACKS:-}"
+      ROON_MENU_QUEUE: "${ROON_MENU_QUEUE:-}"
+      ROON_MENU_NOW: "${ROON_MENU_NOW:-}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "2m"
+        max-file: "2"
+volumes:
+  state:

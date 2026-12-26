@@ -1,0 +1,296 @@
+import { check, plain } from "./util.mjs";
+import { sameRecording } from "./cards.mjs";
+
+// Zero means the whole song. Null extra time follows the initial interval.
+const intervals = [5, 10, 15, 20, 30, 45, 60, 0];
+const defaults = { teams: [], rotate: true, duration: 30, extra: null };
+
+function roster(values, role) {
+  check(Array.isArray(values) && values.length <= 16, `Add up to 16 ${role}s.`);
+  const names = values.map((name) => plain(name));
+  check(
+    names.every((name) => name && name.length <= 24),
+    `Use 1–24 characters per ${role}.`,
+  );
+  check(
+    new Set(names.map((s) => s.normalize().toLowerCase())).size ===
+      names.length,
+    `Give each ${role} a different name.`,
+  );
+  return names;
+}
+
+export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
+  check(
+    intervals.includes(duration) &&
+      (extra === null || intervals.includes(extra)),
+    "Choose a listening interval from the list.",
+  );
+  check(typeof rotate === "boolean", "Choose how teams take turns.");
+  const names = roster(teams, "team");
+  const game = { teams: names, rotate, duration, extra };
+  if (djs !== undefined) game.djs = roster(djs, "DJ");
+  if (rules !== undefined) {
+    check(rules && typeof rules === "object", "Choose your game rules.");
+    const {
+      style,
+      reveal,
+      target,
+      guard,
+      pass,
+      letters,
+      redraw = true,
+      answerSeconds = 10,
+    } = rules;
+    check(["classic", "timeline", "buzz"].includes(style), "Choose a game.");
+    check(
+      ["private", "together", "opponents"].includes(reveal),
+      "Choose when to reveal answers.",
+    );
+    check(
+      Number.isInteger(target) && target >= 2 && target <= 50,
+      "Choose a target of 2–50.",
+    );
+    check(
+      [guard, pass, letters, redraw].every((flag) => typeof flag === "boolean"),
+      "Check your game options.",
+    );
+    if (style === "timeline" || pass)
+      check(names.length, "Add at least one team.");
+    if (style === "buzz" || reveal === "opponents")
+      check(names.length >= 2, "Add at least two teams or players.");
+    const buzz = style === "buzz";
+    if (buzz)
+      check(
+        [5, 10].includes(answerSeconds),
+        "Choose 5 or 10 seconds to answer.",
+      );
+    check(
+      !buzz || (!pass && reveal === "together"),
+      "Buzzer games need separate phones and a shared reveal.",
+    );
+    check(
+      !pass || reveal !== "opponents",
+      "Choose separate phones for opponent answers.",
+    );
+    game.rules = {
+      style,
+      reveal,
+      target,
+      guard: guard || pass || style !== "classic" || reveal !== "private",
+      pass,
+      letters: letters && !buzz,
+      redraw,
+      ...(buzz ? { answerSeconds } : {}),
+    };
+  }
+  return game;
+}
+
+export function nextTeam(settings, current) {
+  const { teams, rotate } = settings;
+  const i = teams.indexOf(current);
+  return i === -1 ? teams[0] : teams[(i + Number(rotate)) % teams.length];
+}
+
+// One clock per accepted recording. Only Roon's playing state spends time.
+// A single deadline runs on the server even when every phone is asleep.
+export class CardClock {
+  constructor(room, card, seconds) {
+    this.room = room;
+    this.card = card;
+    this.purchases = 0;
+    this.begin(seconds);
+  }
+  begin(seconds) {
+    this.seconds = seconds;
+    this.left = seconds * 1000;
+    this.since = null;
+    this.expired = false;
+    this.issue = "";
+    this.sync();
+  }
+  get current() {
+    return this.room.card === this.card && !this.closed;
+  }
+  remaining() {
+    return this.since === null
+      ? this.left
+      : Math.max(0, this.left - (Date.now() - this.since));
+  }
+  stop() {
+    clearTimeout(this.timer);
+    this.left = this.remaining();
+    this.since = null;
+  }
+  close({ transportOnly = false } = {}) {
+    this.stop();
+    clearTimeout(this.startup);
+    if (!transportOnly) clearTimeout(this.card.turn?.contest?.timer);
+    this.closed = true;
+    this.pauseRequested = false;
+  }
+  matches(status) {
+    return (
+      this.current &&
+      !!status.zone &&
+      this.sameOutput(status) &&
+      sameRecording(this.card, status.now, status.imageKey)
+    );
+  }
+  sameOutput(status) {
+    return (
+      this.card.outputKey === status.outputKey &&
+      (this.itemId == null ||
+        status.itemId == null ||
+        this.itemId === status.itemId)
+    );
+  }
+  sync() {
+    if (!this.current || this.room.selecting) return;
+    const status = this.room.player.status();
+    const matches = this.matches(status);
+    if (
+      !status.zone ||
+      !this.sameOutput(status) ||
+      (this.confirmed && !matches && status.now?.artist)
+    ) {
+      // Changing the recording invalidates the transport, but the phone
+      // that buzzed still needs its independent answer deadline.
+      this.close({ transportOnly: true });
+      return;
+    }
+    if (!matches || status.state !== "playing") {
+      this.stop();
+      // Play Now can be acknowledged before the zone has replaced the
+      // previous item. Never send a pause to that item, even on a quick tap.
+      if (matches && status.state === "paused" && this.seconds && !this.left)
+        this.expired = true;
+      if (!this.confirmed && !this.startup) {
+        this.startup = setTimeout(() => {
+          if (!this.current || this.confirmed) return;
+          this.close();
+          this.issue =
+            "Roon couldn’t confirm this recording. Check playback in Roon.";
+          this.room.changed();
+        }, 15000).unref();
+      }
+      return;
+    }
+    if (!this.confirmed) {
+      this.confirmed = true;
+      this.itemId = status.itemId;
+      clearTimeout(this.startup);
+      this.issue = "";
+    }
+    // Transport events can arrive while a buzzer pause is still in flight.
+    // A held or settled turn must never restart the listening deadline.
+    if (this.card.turn?.buzz || this.card.turn?.result) {
+      this.stop();
+      return;
+    }
+    if (this.seconds && !this.expired && this.since === null) {
+      this.since = Date.now();
+      this.timer = setTimeout(() => this.expire(), this.left).unref();
+    }
+    if (this.pauseRequested && !this.pending) {
+      this.pauseRequested = false;
+      void this.pause();
+    }
+  }
+  expire() {
+    this.stop();
+    if (!this.current || this.room.selecting) return;
+    const status = this.room.player.status();
+    if (!this.matches(status) || status.state !== "playing" || this.left > 0) {
+      this.sync();
+      this.room.changed();
+      return;
+    }
+    this.expired = true;
+    if (!this.pending) void this.pause();
+  }
+  async pause() {
+    this.pending = true;
+    this.issue = "";
+    this.room.changed();
+    try {
+      await this.room.player.control("pause");
+    } catch {
+      this.issue =
+        "Roon couldn’t pause this card. Check the zone or tap Pause again.";
+    } finally {
+      this.pending = false;
+      if (this.current) this.room.changed();
+    }
+  }
+  snapshot(status) {
+    const active = this.matches(status);
+    const starting = this.current && !this.confirmed && !this.issue;
+    return {
+      active,
+      timer: {
+        seconds: this.seconds,
+        extra: this.room.game.extra ?? this.card.initial,
+        remainingMs: this.remaining(),
+        running: this.since !== null,
+        starting,
+        pending: !!(this.pending || this.pauseRequested),
+        purchases: this.purchases,
+        canBuy:
+          active &&
+          !this.card.turn?.buzz &&
+          !this.card.turn?.out?.length &&
+          this.expired &&
+          status.state === "paused" &&
+          !this.pending,
+        issue: this.issue,
+      },
+    };
+  }
+  async control(action) {
+    const status = this.room.player.status();
+    check(
+      this.current && !this.pending,
+      "This card has changed. Try again.",
+      409,
+    );
+    if (action === "pause" && !this.confirmed && !this.issue) {
+      this.pauseRequested = true;
+      this.room.changed();
+      this.sync();
+      return;
+    }
+    check(this.matches(status), "That card is no longer playing.", 409);
+    if (action === "pause") return this.pause();
+    check(!this.expired, "Buy extra time to continue this card.", 409);
+    await this.room.player.control("play");
+  }
+  async buy({ round, purchases }) {
+    const status = this.room.player.status();
+    check(
+      round === this.card.round &&
+        purchases === this.purchases &&
+        !this.room.scanning &&
+        this.snapshot(status).timer.canBuy,
+      "This listening interval has changed. Check the timer.",
+      409,
+    );
+    const seconds = this.room.game.extra ?? this.card.initial;
+    this.pending = true;
+    this.room.changed();
+    try {
+      // Resume the same recording, never search again or restart the track.
+      await this.room.player.control("play");
+      if (this.current) {
+        this.purchases++;
+        this.begin(seconds);
+      }
+    } finally {
+      this.pending = false;
+      if (this.current) this.room.changed();
+    }
+  }
+}
+
+export const settingsFor = (room) => room.game || defaults;

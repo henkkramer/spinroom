@@ -1,0 +1,41 @@
+{
+  "name": "spinroom",
+  "description": "A self-hosted guest playlist and physical music-card player for Roon",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "setup": "node scripts/configure.mjs",
+    "build:walkthrough": "node scripts/build-walkthrough.mjs",
+    "test:walkthrough": "node tests/walkthrough-browser.mjs",
+    "start": "node --env-file-if-exists=.env server/main.mjs",
+    "demo": "npm run build && node server/main.mjs --demo",
+    "build": "tsc --noEmit && vite build",
+    "test": "node --test --test-isolation=none tests/*.test.mjs",
+    "test:browser": "node tests/browser.mjs",
+    "format": "prettier --write src server tests scripts walkthrough/*.{jsx,css,html,js}"
+  },
+  "dependencies": {
+    "node-roon-api": "https://codeload.github.com/RoonLabs/node-roon-api/tar.gz/055dae6c2ac45b6c738aa3b9e5ac1fd722ed60e8",
+    "node-roon-api-browse": "https://codeload.github.com/RoonLabs/node-roon-api-browse/tar.gz/98adcbaba3a30fd6ce109c1f04cd361536143222",
+    "node-roon-api-transport": "https://codeload.github.com/RoonLabs/node-roon-api-transport/tar.gz/2ee60008a4cdb90c34ff3de58bb4b949067f1d20",
+    "ws": "^8.18.3"
+  },
+  "devDependencies": {
+    "@fontsource-variable/dm-sans": "^5.2.0",
+    "@fontsource/bricolage-grotesque": "^5.2.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "lucide-react": "^1.14.0",
+    "playwright-core": "1.66.0",
+    "prettier": "^3.6.2",
+    "qr-scanner": "1.4.2",
+    "qrcode.react": "^4.2.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "typescript": "^5.9.3",
+    "vite": "^7.0.0"
+  }
+}

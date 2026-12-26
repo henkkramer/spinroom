@@ -1,0 +1,16 @@
+services:
+  player:
+    network_mode: none
+    restart: "no"
+    volumes:
+      - type: tmpfs
+        target: /state
+        tmpfs:
+          mode: 01777
+    environment:
+      ROON_HOST: 127.0.0.1
+      ROON_PORT: 9330
+      BIND: 127.0.0.1
+      PORT: 3220
+      PUBLIC_ORIGIN: https://room.example.test
+      ONLINE_LOOKUP: "false"

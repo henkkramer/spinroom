@@ -1,0 +1,963 @@
+.libraryLink,
+.libBar a {
+  display: flex;
+  align-items: center;
+  color: inherit;
+  text-decoration: none;
+  font-weight: 650;
+  gap: 10px;
+}
+.libraryLink:hover {
+  text-decoration: underline;
+}
+.libraryPage {
+  max-width: 1320px;
+  padding: 0 clamp(16px, 4vw, 56px) 100px;
+  margin: auto;
+}
+.libBar,
+.libHeading,
+.libProgress,
+.libRun,
+.libFilters,
+.libToolbar,
+.libPages,
+.libKicker,
+.libNotice,
+.libCandidate,
+.libFind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.libBar {
+  min-height: 90px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+  color: var(--muted);
+}
+.libBar .brand {
+  color: var(--ink);
+  font-weight: 800;
+}
+.libPin {
+  margin-left: auto;
+  min-width: 40px;
+  min-height: 40px;
+  color: var(--ink);
+}
+.libBar a:last-child {
+  color: var(--ink);
+}
+@media (max-width: 480px) {
+  .libPin span {
+    display: none;
+  }
+  .libBar {
+    gap: 5px;
+  }
+}
+.libDivider {
+  height: 22px;
+  border-right: 1px solid #ccc9c0;
+  margin: 0 6px;
+}
+.libHeading,
+.libProgress,
+.libToolbar,
+.libCandidate {
+  justify-content: space-between;
+}
+.libHeading {
+  margin: 34px 0 24px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.libHeading h1 {
+  font-size: clamp(38px, 5vw, 58px);
+  line-height: 1.04;
+  margin: 6px 0 8px;
+}
+.libHeading label,
+.libConfirm label {
+  font-weight: 650;
+  font-size: 14px;
+  min-width: 0;
+}
+.libKicker,
+.libTitles,
+.libNumber small,
+.libSource small,
+.libCurrent small,
+.libRow > div > small:first-child {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 700;
+  font-size: 11px;
+  color: var(--muted);
+}
+.libKicker svg {
+  color: #dc4318;
+}
+.libraryPage select {
+  max-width: 100%;
+  border: 1px solid #d5d4ce;
+  min-height: 43px;
+  display: block;
+  font: inherit;
+  font-weight: 550;
+  color: inherit;
+  border-radius: 12px;
+  padding: 9px 12px;
+  background: white;
+}
+.libHeading select {
+  margin-top: 5px;
+  width: min(78vw, 320px);
+}
+.libProgress {
+  background: #232320;
+  border-radius: 19px;
+  color: white;
+  margin-bottom: 20px;
+  gap: 24px;
+  padding: 22px 26px;
+  flex-wrap: wrap;
+}
+.libMeter {
+  min-width: 0;
+  flex: 1 1 270px;
+}
+.libMeter strong {
+  font: 800 30px var(--display);
+  letter-spacing: -0.04em;
+}
+.libMeter strong span {
+  font:
+    500 16px "DM Sans Variable",
+    sans-serif;
+  letter-spacing: -0.015em;
+}
+.libRail {
+  margin: 9px 0 7px;
+  height: 7px;
+  border-radius: 8px;
+  background: #53534f;
+  overflow: hidden;
+}
+.libRail span {
+  height: 100%;
+  display: block;
+  background: var(--orange);
+  border-radius: 8px;
+}
+.libMeter small {
+  color: #d2d1ca;
+}
+.libRun {
+  flex-wrap: wrap;
+  min-width: 0;
+  font-size: 14px;
+}
+.libRun select {
+  border-color: #5b5b54;
+  background: #333330;
+  color: white;
+}
+.libRun button:disabled {
+  background: #aaa99f;
+  color: #20201e;
+  opacity: 1;
+}
+.libNotice {
+  position: fixed;
+  z-index: 4;
+  bottom: max(16px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
+  color: white;
+  background: #232320;
+  box-shadow: 0 6px 24px #0002;
+  padding: 7px 10px 7px 16px;
+  font-size: 14px;
+  border-radius: 15px;
+  gap: 8px;
+}
+.libNotice > svg {
+  color: #97e8b3;
+}
+.libNotice[role="alert"] {
+  background: #84341c;
+}
+.libNotice .textBtn {
+  min-width: 32px;
+  flex-shrink: 0;
+}
+.libNotice .textBtn:not(:last-child) {
+  padding: 0 6px;
+  color: #97e8b3;
+  gap: 5px;
+}
+.libTable {
+  background: #fffefa;
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  overflow: hidden;
+}
+.libToolbar {
+  padding: 17px 19px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.libFilters {
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.libFilters button {
+  font-size: 13px;
+  border-radius: 22px;
+  padding: 0 10px;
+  min-height: 39px;
+  gap: 6px;
+}
+.libFilters button span {
+  font-size: 12px;
+  opacity: 0.76;
+  font-weight: 550;
+}
+.libFilters button:hover,
+.libEdit:hover {
+  background: #ecebe5;
+}
+.libFilters button[aria-pressed="true"] {
+  color: white;
+  background: #242421;
+}
+.libFind {
+  border: 1px solid var(--line);
+  padding: 0 12px;
+  gap: 7px;
+  min-height: 42px;
+  border-radius: 12px;
+  background: white;
+  flex: 1 1 202px;
+  max-width: 290px;
+}
+.libFind input {
+  margin: 0;
+  border: 0;
+  padding: 7px 0;
+  font-size: 15px;
+  outline: none;
+}
+.libFind:focus-within {
+  outline: 2px solid #429ad4;
+}
+.libRow {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1.25fr) 120px 114px;
+  gap: 20px;
+  padding: 15px 26px;
+  border-top: 1px solid var(--line);
+}
+.libRow.libTitles {
+  padding-top: 12px;
+  padding-bottom: 12px;
+  background: #f2f1eb;
+}
+.libTitles span:last-child {
+  text-align: right;
+}
+.libNumber,
+.libSong,
+.libSource,
+.libCurrent,
+.libConfirm,
+.libReview {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.libNumber {
+  gap: 0;
+  line-height: 1.23;
+}
+.libNumber strong {
+  font-size: 19px;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.libSong {
+  font-size: 15px;
+  line-height: 1.26;
+  gap: 3px;
+}
+.libSong strong {
+  font-weight: 720;
+  letter-spacing: -0.025em;
+}
+.libSong > span,
+.libEmpty {
+  font-size: 14px;
+  color: var(--muted);
+}
+.libRecording > small:first-child,
+.libExpected > small:first-child {
+  display: none;
+}
+.libReason {
+  display: block;
+  margin-top: 3px;
+  color: #915321;
+}
+.libReviewRow {
+  align-items: start;
+}
+.libReviewRow .libExpected,
+.libReviewRow .libNumber,
+.libReviewRow .libStatus {
+  padding-top: 5px;
+}
+.libShowAll,
+.libOption label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.libShowAll {
+  padding: 0 26px 15px;
+  font-size: 14px;
+  font-weight: 650;
+  width: fit-content;
+}
+.libShowAll input,
+.libOption input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  padding: 0;
+  margin: 0;
+  cursor: pointer;
+  accent-color: #166345;
+}
+.libChoices {
+  display: grid;
+  gap: 4px;
+}
+.libOption {
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.libOption:hover {
+  border-color: #a4b2a8;
+}
+.libOption.selected {
+  background: #edf7f0;
+  border-color: #79b58d;
+}
+.libOption label {
+  padding: 6px 10px;
+  min-height: 46px;
+}
+.libOption .libSong {
+  gap: 1px;
+}
+.libCreditLine {
+  display: block;
+  margin: 0 10px 8px 37px;
+  overflow-wrap: anywhere;
+}
+.libCompare {
+  font-size: 13px;
+  margin-top: 3px;
+  min-height: 32px;
+  color: #21573f;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.libRecording .libCredits {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.libRecording .libCredits summary {
+  font-size: 12px;
+  color: var(--muted);
+}
+.libRecording .libCredits[open] {
+  margin-bottom: 8px;
+}
+.libExpand {
+  min-height: 30px;
+  font-size: 13px;
+  color: #21573f;
+  gap: 3px;
+}
+.libExpand:hover,
+.libSearch:hover {
+  text-decoration: underline;
+}
+.libExpand[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.libRowActions {
+  display: grid;
+  gap: 2px;
+}
+.libSave {
+  min-height: 42px;
+  padding: 0 10px;
+  border-radius: 22px;
+  background: #176444;
+  font-size: 14px;
+  color: white;
+  gap: 5px;
+}
+.libSave.override {
+  background: var(--ink);
+}
+.libSave:hover:not(:disabled) {
+  background: #114531;
+}
+.libSearch {
+  min-height: 34px;
+  font-size: 13px;
+  color: #565651;
+  gap: 5px;
+}
+.libTag {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  background: #efeee9;
+  color: #615f59;
+  font-size: 12px;
+  font-weight: 650;
+  padding: 5px 10px;
+  border-radius: 20px;
+  gap: 6px;
+}
+.libTag::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.libTag.matched {
+  background: #dfefe4;
+  color: #216643;
+}
+.libTag.review {
+  background: #ffe9cc;
+  color: #874710;
+}
+.libTag.missing,
+.libTag.error {
+  background: #fce5df;
+  color: #96391f;
+}
+.libTag.manual {
+  background: #e2ebfb;
+  color: #285990;
+}
+.libEdit {
+  font-size: 14px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  justify-self: end;
+  min-height: 40px;
+  gap: 5px;
+}
+.libPages {
+  padding: 14px 22px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+  gap: 8px;
+}
+.libPages span {
+  margin-right: auto;
+}
+.libMessage {
+  padding: 44px 20px;
+  display: grid;
+  place-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+.libSource,
+.libConfirm {
+  background: #edece6;
+  border-radius: 12px;
+  padding: 14px;
+}
+.libReview {
+  gap: 15px;
+}
+.libReview h3 {
+  margin-bottom: 8px;
+}
+.libReview h3 label {
+  font: inherit;
+}
+.libReview .searchbox input {
+  max-width: 100%;
+}
+.libCredits {
+  margin: 0 0 8px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.libCredits summary {
+  cursor: pointer;
+  padding: 6px 0;
+  font-weight: 650;
+  color: #825028;
+}
+.libCredits p {
+  margin-bottom: 5px;
+}
+.libCandidate {
+  text-align: left;
+  min-height: 55px;
+  width: 100%;
+  border-top: 1px solid var(--line);
+  padding: 8px;
+}
+.libCandidate[aria-pressed="true"] {
+  border-radius: 9px;
+  background: #dcece0;
+}
+.libCandidate:hover {
+  background: #f0ede5;
+}
+.libConfirm {
+  position: sticky;
+  bottom: 0;
+  gap: 10px;
+  box-shadow: 0 -4px 18px #0001;
+}
+@media (max-width: 940px) {
+  .libRow {
+    gap: 10px;
+    padding: 14px 16px;
+    grid-template-columns: 55px minmax(0, 1fr) minmax(0, 1.25fr) 108px 104px;
+  }
+  .libProgress {
+    gap: 15px;
+    padding: 18px;
+  }
+  .libFind {
+    max-width: none;
+  }
+  .libEdit {
+    font-size: 13px;
+    padding: 0 9px;
+  }
+}
+@media (max-width: 740px) {
+  .libBar {
+    min-height: 72px;
+  }
+  .libBar .brand {
+    font-size: 25px;
+    gap: 5px;
+  }
+  .libBar .brand svg {
+    width: 31px;
+  }
+  .libBar a:last-child {
+    padding: 0 12px;
+    font-size: 13px;
+    gap: 5px;
+    min-height: 40px;
+  }
+  .libBar > span,
+  .libTitles {
+    display: none;
+  }
+  .libHeading {
+    margin: 24px 0 16px;
+    gap: 16px;
+  }
+  .libHeading select,
+  .libHeading label,
+  .libRun,
+  .libRun select,
+  .libRun button {
+    width: 100%;
+    min-width: 0;
+  }
+  .libRun,
+  .libToolbar {
+    gap: 9px;
+  }
+  .libToolbar {
+    padding: 12px;
+  }
+  .libFind {
+    order: -1;
+  }
+  .libFind input {
+    font-size: 16px;
+  }
+  .libFilters button {
+    min-height: 36px;
+    font-size: 12px;
+    padding: 0 8px;
+  }
+  .libRow:not(.libTitles) {
+    grid-template-areas: "id tag edit" "expected expected expected" "target target target";
+    grid-template-columns: 1fr auto auto;
+    gap: 11px 6px;
+  }
+  .libRow.libReviewRow {
+    grid-template-areas: "id tag" "expected expected" "target target" "actions actions";
+    grid-template-columns: 1fr auto;
+  }
+  .libReviewRow .libNumber,
+  .libReviewRow .libExpected,
+  .libReviewRow .libStatus {
+    padding-top: 0;
+  }
+  .libReviewRow .libStatus {
+    text-align: right;
+  }
+  .libShowAll {
+    padding: 0 14px 14px;
+  }
+  .libRowActions {
+    grid-area: actions;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .libSearch,
+  .libSave {
+    min-height: 44px;
+    font-size: 14px;
+  }
+  .libSearch {
+    border: 1px solid var(--line);
+    border-radius: 22px;
+  }
+  .libExpand {
+    min-height: 38px;
+  }
+  .libStatus {
+    grid-area: tag;
+  }
+  .libNumber {
+    grid-area: id;
+    display: flex;
+    gap: 4px;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+  .libNumber strong {
+    font-size: 16px;
+  }
+  .libTag {
+    padding: 4px 7px;
+    font-size: 11px;
+  }
+  .libEdit {
+    grid-area: edit;
+    font-size: 12px;
+    gap: 3px;
+  }
+  .libExpected {
+    grid-area: expected;
+  }
+  .libRecording {
+    grid-area: target;
+  }
+  .libRecording > small:first-child,
+  .libExpected > small:first-child {
+    display: block;
+    margin-bottom: 2px;
+  }
+  .libRow > div > small:first-child {
+    font-size: 10px;
+  }
+  .libProgress {
+    margin-bottom: 14px;
+  }
+  .libPages {
+    padding: 12px;
+  }
+}
+@media (max-width: 370px) {
+  .libraryPage {
+    padding-inline: 10px;
+  }
+  .libRow:not(.libTitles) {
+    padding: 12px;
+  }
+  .libBar .brand {
+    font-size: 22px;
+  }
+  .libBar a:last-child {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .libBar a:last-child svg {
+    display: none;
+  }
+}
+.libraryMode {
+  max-width: 330px;
+  margin-bottom: 20px;
+}
+.yearProgress > div {
+  max-width: 740px;
+}
+.yearProgress p,
+.yearProgress small {
+  color: #e0e0d9;
+}
+.yearProgress small {
+  display: block;
+  margin-top: 8px;
+  color: #c6c6bd;
+}
+.yearProgress button {
+  margin-left: auto;
+}
+.yearProgress a {
+  color: inherit;
+}
+.yearProgress button {
+  flex: none;
+}
+.yearProgress h2 {
+  margin-bottom: 5px;
+  font-size: 23px;
+}
+.yearRow {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1.3fr) minmax(0, 1fr) 235px;
+  gap: 14px;
+  align-items: center;
+  padding: 17px 20px;
+  border-top: 1px solid var(--line);
+  font-size: 14px;
+}
+.yearRow form,
+.yearMatch div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.yearMatch {
+  display: grid;
+  gap: 3px;
+}
+.yearMatch .textBtn {
+  font-size: 13px;
+}
+.yearRow form input {
+  margin: 0;
+  width: 78px;
+  text-align: center;
+  padding: 10px 6px;
+}
+.yearRow button.primary {
+  min-height: 44px;
+  font-size: 14px;
+  min-width: 100px;
+  padding: 0 12px;
+}
+@media (max-width: 900px) {
+  .yearRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
+  .yearRow form {
+    justify-content: end;
+  }
+}
+@media (max-width: 550px) {
+  .yearRow {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+  .yearRow form {
+    justify-content: start;
+  }
+  .yearProgress button {
+    margin-left: 0;
+  }
+}
+
+.libraryMode {
+  max-width: 460px;
+  width: 100%;
+}
+.libraryMode button {
+  flex: 1;
+}
+.packPanel .libProgress > div:first-child {
+  max-width: 620px;
+}
+.packPanel .libProgress p,
+.packPanel .libProgress small {
+  color: #e4e0d9;
+  margin-top: 8px;
+  display: block;
+  font-size: 14px;
+}
+.packPanel .libProgress {
+  flex-wrap: wrap;
+}
+.packPanel .packActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  width: min(290px, 100%);
+  min-width: 0;
+}
+.packPanel .packActions select {
+  color: var(--ink);
+  font-size: 14px;
+}
+.packActions button.primary {
+  background: var(--orange);
+  color: var(--ink);
+}
+.packFilter,
+.packSummary,
+.packSearch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.packSearch {
+  min-height: 44px;
+  background: white;
+  flex: 1 1 270px;
+  min-width: 0;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  flex-wrap: nowrap;
+}
+.packSearch input {
+  border: 0;
+  padding: 8px 0;
+  margin: 0;
+}
+.packFilter .soft[aria-pressed="true"] {
+  background: #ffe0cc;
+}
+.packSummary {
+  padding: 10px 0;
+  background: var(--paper);
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  border-bottom: 1px solid var(--line);
+}
+.packSummary span {
+  margin-right: auto;
+  font-size: 14px;
+  font-weight: 650;
+}
+.packSummary button,
+.packFilter button {
+  font-size: 14px;
+  padding: 8px 14px;
+  min-height: 42px;
+}
+.packNote {
+  margin: 14px 0;
+  font-size: 14px;
+}
+.packGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(322px, 100%), 1fr));
+  gap: 10px;
+}
+.packOption {
+  padding: 16px;
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 16px;
+  cursor: pointer;
+}
+.packOption.enabled {
+  background: #fff1e6;
+  border-color: #ef895d;
+}
+.packOption input {
+  flex: none;
+  accent-color: #c44214;
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  cursor: pointer;
+}
+.packOption strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  margin: 4px 0 8px;
+  overflow-wrap: anywhere;
+}
+.packOption small {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  font-weight: 520;
+  flex-wrap: wrap;
+}
+.packEmpty {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 28px;
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+}
+@media (max-width: 600px) {
+  .libraryMode button {
+    font-size: 13px;
+    padding: 8px 5px;
+  }
+  .packPanel .packActions {
+    width: 100%;
+  }
+  .packSummary,
+  .packFilter {
+    gap: 7px;
+  }
+  .packSummary span {
+    width: 100%;
+  }
+  .packSummary button {
+    flex: auto;
+    font-size: 13px;
+    padding: 8px;
+  }
+  .packFilter select {
+    flex: auto;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .packSearch {
+    flex-basis: 100%;
+  }
+}

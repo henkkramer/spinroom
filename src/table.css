@@ -1,0 +1,359 @@
+.screenInvite,
+.playOptions,
+.buzzBox {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.screenInvite {
+  align-items: flex-start;
+  font-size: 14px;
+  margin-top: 12px;
+}
+.screenInvite a {
+  color: inherit;
+  font-weight: 700;
+}
+.styleChoices,
+.scoreHeader,
+.scoreHeader h2,
+.scoreLine,
+.gapList,
+.targetField,
+.starterFields,
+.restartGame,
+.paper {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.styleChoices {
+  border-radius: 14px;
+  background: #eeede7;
+  padding: 4px;
+  gap: 3px;
+}
+.styleChoices button {
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 11px;
+}
+.styleChoices button {
+  flex: 1;
+}
+.styleChoices [aria-pressed="true"] {
+  color: white;
+  background: var(--ink);
+}
+.playOptions .zoneRow {
+  padding: 5px 0;
+  min-height: 38px;
+  text-align: left;
+}
+.playOptions .turnChoice {
+  margin-top: 0;
+}
+.targetField {
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.targetField input {
+  width: 64px;
+  margin: 0;
+  padding: 9px;
+  text-align: center;
+}
+.targetField button.soft {
+  min-height: 36px;
+  font-size: 14px;
+  padding: 0 11px;
+}
+.starterFields {
+  padding-left: 36px;
+}
+.starterFields input {
+  padding: 9px;
+}
+.starterFields input:first-child {
+  width: 81px;
+  flex-shrink: 0;
+}
+.restartGame {
+  font-size: 14px;
+  line-height: 1.45;
+}
+.restartGame input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--orange);
+}
+.gapList {
+  flex-wrap: wrap;
+}
+.djLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.3;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.djLine {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: #eae9e3;
+  color: #54534f;
+}
+.djLine svg {
+  flex: none;
+  color: #ae330e;
+}
+.djLine strong {
+  color: var(--ink);
+  font-size: 1.12em;
+  margin-left: 3px;
+}
+.djLine span + span {
+  margin-left: auto;
+  padding-left: 10px;
+  border-left: 1px solid #ccc9c0;
+}
+.tvBoard .djLine {
+  margin: 2vw 0 0;
+  padding: 1vw 1.4vw;
+  color: #ffbc9b;
+  background: #ffffff10;
+  font-size: clamp(18px, 1.8vw, 36px);
+}
+.tvBoard .djLine strong {
+  color: white;
+}
+.tvBoard .djLine svg {
+  color: #ff865d;
+  width: 1.1em;
+  height: 1.1em;
+}
+.tvBoard .djLine span + span {
+  border: none;
+}
+.actions:empty {
+  display: none;
+}
+.scores .soft {
+  min-height: 43px;
+  padding: 9px 14px;
+  font-size: 14px;
+}
+.scores {
+  margin-top: 24px;
+}
+.paper {
+  align-items: end;
+}
+.paper label {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.paper input {
+  margin-top: 5px;
+  padding: 10px;
+}
+.gapList,
+.paper {
+  margin: 10px 0;
+}
+.gapList button.soft {
+  min-width: 116px;
+  flex-grow: 1;
+}
+.paper > span {
+  padding-bottom: 10px;
+  font-weight: 800;
+}
+.scoreHeader,
+.scoreLine {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.scoreHeader h2 {
+  font-size: 24px;
+  overflow-wrap: anywhere;
+}
+.scoreGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 13px;
+  margin-top: 13px;
+}
+.scoreGrid article {
+  background: #fff;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 18px;
+  overflow-wrap: anywhere;
+}
+.scoreGrid article.onTurn {
+  border-color: #f3794b;
+  background: #ffefe4;
+}
+.scoreGrid article.champion {
+  border-color: #e4b535;
+  background: #ffebaf;
+}
+.scoreLine strong,
+.scoreLine b {
+  font: 800 22px/1.08 var(--display);
+  letter-spacing: -0.03em;
+}
+.scoreLine b {
+  white-space: nowrap;
+}
+.scoreTrack {
+  height: 6px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #1b1b1917;
+  margin: 12px 0 6px;
+}
+.scoreTrack span {
+  display: block;
+  height: 100%;
+  border-radius: 8px;
+  background: var(--orange);
+}
+.scoreGrid ol {
+  list-style: none;
+  padding: 0;
+  margin: 13px 0 0;
+}
+.scoreGrid li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #0001;
+  font-size: 14px;
+  font-weight: 650;
+}
+.scoreGrid li b {
+  font: 800 18px var(--display);
+  color: #ab340f;
+  min-width: 46px;
+}
+.scoreGrid li small {
+  display: block;
+  padding-top: 3px;
+}
+.tvBoard {
+  background: #1b1b19;
+  padding: 4vw 6vw;
+  min-height: 100dvh;
+  color: #fbfaf6;
+}
+.tvBoard .brand {
+  font-size: clamp(24px, 2.6vw, 43px);
+}
+.tvBoard .brand svg,
+.tvBoard .eyebrow {
+  color: #ff865d;
+}
+.tvLive,
+.tvAnswer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 4vw;
+  gap: 3vw;
+}
+.tvBoard h1 {
+  font-size: clamp(44px, 7vw, 128px);
+  overflow-wrap: anywhere;
+}
+.tvBoard .eyebrow,
+.tvBoard small {
+  font-size: clamp(16px, 1.7vw, 29px);
+  line-height: 1.2;
+}
+.tvBoard .listening {
+  width: 34%;
+  flex-shrink: 0;
+  max-width: none;
+}
+.tvBoard .timeReadout {
+  color: white;
+  flex-wrap: wrap;
+}
+.tvBoard .timeReadout > svg,
+.tvBoard .coinCount {
+  display: none;
+}
+.tvBoard .timeReadout strong {
+  font: 800 clamp(38px, 6.8vw, 127px)/1 var(--display);
+  color: var(--orange);
+}
+.tvBoard .timeTrack {
+  width: 100%;
+  background: #ffffff33;
+  flex: auto;
+  height: 8px;
+}
+.tvAnswer {
+  border-radius: 1.8vw;
+  background: var(--orange);
+  color: var(--ink);
+  padding: 2.4vw 3vw;
+  margin: 3vw 0;
+}
+.tvAnswer h2 {
+  font-size: clamp(29px, 4.2vw, 80px);
+  overflow-wrap: anywhere;
+}
+.tvAnswer p {
+  font-size: clamp(20px, 2.8vw, 54px);
+  color: inherit;
+  font-weight: 650;
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.tvBoard .scoreGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24vw), 1fr));
+  color: var(--ink);
+  gap: 1.25vw;
+}
+.tvBoard .scoreGrid article {
+  padding: 2vw;
+}
+.tvBoard .scoreLine strong,
+.tvBoard .scoreLine b {
+  font-size: clamp(24px, 2.85vw, 51px);
+}
+@media (max-width: 740px) {
+  .styleChoices button {
+    padding: 0 6px;
+  }
+  .paper {
+    display: grid;
+    grid-template-columns: 1fr 10px 1fr;
+  }
+  .paper button {
+    grid-column: 1/-1;
+  }
+  .paper input {
+    padding: 10px 7px;
+  }
+  .tvBoard .scoreGrid {
+    grid-template-columns: 1fr;
+  }
+  .tvAnswer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

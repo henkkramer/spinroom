@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.state/
+.local/
+.audio-route
+audio-run/
+test-results/
+*.log
+.DS_Store

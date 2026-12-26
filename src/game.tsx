@@ -1,0 +1,640 @@
+import { useEffect, useRef, useState } from "react";
+import {
+  Coins,
+  Headphones,
+  Plus,
+  Repeat2,
+  Timer,
+  Trash2,
+  Users,
+} from "lucide-react";
+import {
+  api,
+  clock,
+  message,
+  type Game,
+  initialRules,
+  type Rules,
+  type Room,
+  type CardTimer,
+} from "./api";
+
+const intervals = [5, 10, 15, 20, 30, 45, 60, 0];
+export const lengthLabel = (s: number) =>
+  !s ? "Full song" : s === 60 ? "1 min" : s + " sec";
+
+export function GameForm({
+  room,
+  game,
+  saved,
+}: {
+  room: Room;
+  game: Game;
+  saved: () => void;
+}) {
+  const [teams, setTeams] = useState(game.teams);
+  const [rules, setRules] = useState<Rules>({ ...initialRules, ...game.rules });
+  const [djs, setDjs] = useState(game.djs ?? []);
+  const [nextDj, setNextDj] = useState(room.overrideDj || "");
+  const djNames = djs.map((d) => d.trim()).filter(Boolean);
+  const djList = useRef<HTMLDivElement>(null);
+  const [target, setTarget] = useState(String(rules.target));
+  const [restart, setRestart] = useState(false);
+  const [starters, setStarters] = useState(() =>
+    game.teams.map((team) => {
+      const first = room.board?.scores
+        .find((s) => s.team === team)
+        ?.cards?.find((c) => c.starter);
+      return {
+        title: first?.title === "Starting card" ? "" : first?.title || "",
+        year: first?.year ? String(first.year) : "",
+      };
+    }),
+  );
+  const buzz = rules.style === "buzz";
+  const timeline = rules.style === "timeline";
+  const guardedClassic =
+    rules.style === "classic" &&
+    (rules.guard || rules.pass || rules.reveal !== "private");
+  const requiredGuard =
+    rules.style !== "classic" || rules.pass || rules.reveal !== "private";
+  const toggle = (
+    key: "pass" | "guard" | "letters" | "redraw",
+    label: string,
+    forced = false,
+  ) => (
+    <button
+      type="button"
+      className="zoneRow"
+      role="switch"
+      aria-checked={forced || rules[key]}
+      disabled={forced}
+      onClick={() =>
+        setRules({
+          ...rules,
+          [key]: !rules[key],
+          ...(key === "pass" && rules.reveal === "opponents"
+            ? { reveal: "together" as const }
+            : {}),
+        })
+      }
+    >
+      {label}
+      <span className={"toggle " + (forced || rules[key] ? "on" : "")} />
+    </button>
+  );
+  const [rotate, setRotate] = useState(game.rotate);
+  const [duration, setDuration] = useState(game.duration);
+  const [extra, setExtra] = useState(game.extra);
+  const [next, setNext] = useState(room.overrideTeam || "");
+  const [round] = useState(room.round);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const list = useRef<HTMLDivElement>(null);
+  const names = teams.map((t) => t.trim()).filter(Boolean);
+  const current = names.indexOf(room.team || "");
+  const currentDj = restart ? -1 : djNames.indexOf(room.lastDj ?? "");
+  const suggestedDj = djNames[(currentDj + 1) % djNames.length];
+  const suggested =
+    current < 0 ? names[0] : names[(current + Number(rotate)) % names.length];
+  const options = intervals.map((s) => (
+    <option key={s} value={s}>
+      {lengthLabel(s)}
+    </option>
+  ));
+  function add() {
+    setTeams([...teams, ""]);
+    setStarters([...starters, { title: "", year: "" }]);
+    requestAnimationFrame(() =>
+      list.current
+        ?.querySelector<HTMLInputElement>(
+          ":scope > :last-child .teamEntry input",
+        )
+        ?.focus(),
+    );
+  }
+  function addDj() {
+    setDjs([...djs, ""]);
+    requestAnimationFrame(() =>
+      djList.current
+        ?.querySelector<HTMLInputElement>(":scope > :last-child input")
+        ?.focus(),
+    );
+  }
+  async function save() {
+    setSaving(true);
+    setError("");
+    try {
+      await api("game", {
+        teams: names,
+        djs: djNames,
+        nextDj: djNames.includes(nextDj) ? nextDj : undefined,
+        rules: { ...rules, target: Number(target) },
+        restart,
+        starters: timeline
+          ? starters
+              .filter((_, i) => teams[i].trim())
+              .map((s) => ({
+                title: s.title,
+                year: s.year ? Number(s.year) : null,
+              }))
+          : undefined,
+        rotate,
+        duration,
+        extra,
+        round,
+        nextTeam: names.includes(next) ? next : undefined,
+      });
+      saved();
+    } catch (e) {
+      setError(message(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  return (
+    <form
+      className="stack gameForm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <section className="playOptions">
+        <h3>How to play</h3>
+        <div className="styleChoices">
+          {(["classic", "timeline", "buzz"] as const).map((style) => (
+            <button
+              type="button"
+              key={style}
+              aria-pressed={rules.style === style}
+              onClick={() =>
+                setRules({
+                  ...rules,
+                  style,
+                  pass: style === "buzz" ? false : rules.pass,
+                  reveal: style === "classic" ? "private" : "together",
+                  guard: style !== "classic",
+                })
+              }
+            >
+              {style === "buzz"
+                ? "Buzzer"
+                : style === "timeline"
+                  ? "Timeline"
+                  : "Classic"}
+            </button>
+          ))}
+        </div>
+        <small>
+          {buzz
+            ? "Buzz first, say the answer aloud and tap the record to check privately. A correct claim opens a team vote. The host breaks ties."
+            : timeline
+              ? "Lock a gap. The active team or host flips the record to score. Equal years fit on either side."
+              : "Scan or draw songs and guess at your own pace."}
+        </small>
+        {buzz && (
+          <label className="profileChoice turnChoice">
+            Answer time
+            <select
+              aria-label="Answer time"
+              value={rules.answerSeconds ?? 10}
+              onChange={(e) =>
+                setRules({ ...rules, answerSeconds: Number(e.target.value) })
+              }
+            >
+              <option value="5">5 seconds</option>
+              <option value="10">10 seconds</option>
+            </select>
+            <small>
+              At zero the phone that buzzed confirms whether the answer was on
+              time.
+            </small>
+          </label>
+        )}
+        {!buzz && (
+          <label className="profileChoice turnChoice">
+            Reveal answers
+            <select
+              value={rules.reveal}
+              onChange={(e) =>
+                setRules({
+                  ...rules,
+                  reveal: e.target.value as Rules["reveal"],
+                })
+              }
+            >
+              {!timeline && (
+                <option value="private">
+                  {rules.style === "classic" && (rules.guard || rules.pass)
+                    ? "Everyone taps to reveal"
+                    : "Tap to flip on each phone"}
+                </option>
+              )}
+              <option value="together">
+                {rules.style === "classic"
+                  ? "Host reveals after everyone taps"
+                  : "Active team or host flips"}
+              </option>
+              {!rules.pass && (
+                <option value="opponents">Opponents can peek first</option>
+              )}
+            </select>
+          </label>
+        )}
+        {rules.reveal === "opponents" && (
+          <small>
+            Join teams before scanning. Opponents can tap to peek and tap again
+            to hide the answer.
+          </small>
+        )}
+        {rules.style !== "classic" && (
+          <label className="targetField">
+            First to
+            <input
+              type="number"
+              aria-label="Winning score"
+              min="2"
+              max="50"
+              required
+              inputMode="numeric"
+              value={target}
+              onChange={(e) => setTarget(e.target.value)}
+            />
+            {timeline ? "cards" : "points"}
+            {[5, 10, 15].map((n) => (
+              <button
+                type="button"
+                className="soft"
+                key={n}
+                onClick={() => setTarget(String(n))}
+              >
+                {n}
+              </button>
+            ))}
+          </label>
+        )}
+        {!buzz && toggle("pass", "Pass one phone around")}
+        {!buzz && toggle("letters", "One-letter hints for tokens")}
+        {toggle("redraw", "One-token redraw")}
+        {buzz && (
+          <small>
+            The first buzz locks extra time and redraws for the rest of the
+            song.
+          </small>
+        )}
+        {!buzz && rules.redraw && (
+          <small>
+            The team on turn can pay a physical token for a replacement. The
+            same DJ scans again with a fresh clock.
+          </small>
+        )}
+        {toggle("guard", "Guard the live card", requiredGuard)}
+        <small>
+          {guardedClassic
+            ? "Each playing phone taps once to lock its answer. The card stays hidden until everyone is ready. The host ends the turn or allows a redraw."
+            : requiredGuard
+              ? "The host finishes each turn or allows a redraw."
+              : "Guarding blocks a second scan until the host ends the turn."}
+        </small>
+      </section>
+      <section>
+        <h3>
+          <Timer size={18} /> Listening time
+        </h3>
+        <div className="timeChoices profileChoice">
+          <label>
+            First listen
+            <select
+              value={duration}
+              onChange={(e) => setDuration(Number(e.target.value))}
+            >
+              {options}
+            </select>
+          </label>
+          <label>
+            Extra time
+            <select
+              value={extra ?? ""}
+              onChange={(e) =>
+                setExtra(e.target.value === "" ? null : Number(e.target.value))
+              }
+            >
+              <option value="">Same as first</option>
+              {options}
+            </select>
+          </label>
+        </div>
+        <small>
+          {duration === 0
+            ? "Full songs play without a time limit."
+            : "At zero, the song pauses. Anyone can spend a physical token to continue from there."}{" "}
+          {room.round && "The first listen applies to the next card."}
+        </small>
+      </section>
+      <section>
+        <h3>
+          <Users size={18} /> Teams
+        </h3>
+        <small>
+          {buzz
+            ? "Add a name for each player or team with a buzzer. Have everyone join before drawing."
+            : teams.length
+              ? "Teams play in the order shown."
+              : "Add team names to show whose turn it is."}
+        </small>
+        <div ref={list} className="teamEntries">
+          {teams.map((team, i) => (
+            <div key={i}>
+              <div className="teamEntry">
+                <b>{i + 1}</b>
+                <input
+                  aria-label={"Team " + (i + 1)}
+                  placeholder={"Team " + (i + 1)}
+                  maxLength={24}
+                  value={team}
+                  autoComplete="off"
+                  enterKeyHint="next"
+                  onKeyDown={(e) => {
+                    if (
+                      e.key === "Enter" &&
+                      !e.nativeEvent.isComposing &&
+                      i === teams.length - 1 &&
+                      team.trim() &&
+                      teams.length < 16
+                    ) {
+                      e.preventDefault();
+                      add();
+                    }
+                  }}
+                  onChange={(e) =>
+                    setTeams(
+                      teams.map((t, j) => (i === j ? e.target.value : t)),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className="iconBtn"
+                  aria-label={"Remove team " + (i + 1)}
+                  onClick={() => {
+                    setTeams(teams.filter((_, j) => i !== j));
+                    setStarters(starters.filter((_, j) => i !== j));
+                  }}
+                >
+                  <Trash2 size={17} />
+                </button>
+              </div>
+              {timeline && (
+                <div className="starterFields">
+                  <input
+                    aria-label={"Starter year " + (i + 1)}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]{4}"
+                    maxLength={4}
+                    placeholder="Year"
+                    value={starters[i]?.year ?? ""}
+                    onChange={(e) =>
+                      setStarters(
+                        starters.map((r, j) =>
+                          i === j ? { ...r, year: e.target.value } : r,
+                        ),
+                      )
+                    }
+                  />
+                  <input
+                    aria-label={"Starter song " + (i + 1)}
+                    placeholder="Starter song (optional)"
+                    maxLength={72}
+                    value={starters[i]?.title ?? ""}
+                    onChange={(e) =>
+                      setStarters(
+                        starters.map((r, j) =>
+                          i === j ? { ...r, title: e.target.value } : r,
+                        ),
+                      )
+                    }
+                  />
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+        {teams.length < 16 && (
+          <button className="soft addTeam" type="button" onClick={add}>
+            <Plus size={18} /> Add team
+          </button>
+        )}
+        {timeline && (
+          <small>
+            Use the printed starter years or deal random starters in the room
+            before the first turn.
+          </small>
+        )}
+        {!buzz && names.length > 1 && (
+          <>
+            <button
+              className="zoneRow"
+              type="button"
+              role="switch"
+              aria-checked={rotate}
+              onClick={() => setRotate(!rotate)}
+            >
+              <Repeat2 size={18} /> Rotate turns{" "}
+              <span className={"toggle " + (rotate ? "on" : "")} />
+            </button>
+            <label className="profileChoice turnChoice">
+              {room.round ? "Next turn" : "Starting team"}
+              <select
+                value={names.includes(next) ? next : ""}
+                onChange={(e) => setNext(e.target.value)}
+              >
+                <option value="">Default · {suggested}</option>
+                {names.map((name, i) => (
+                  <option key={i}>{name}</option>
+                ))}
+              </select>
+            </label>
+          </>
+        )}
+      </section>
+      <section>
+        <h3>
+          <Headphones size={18} /> Rotate the DJ
+        </h3>
+        <small>
+          List who scans in order, independently of team turns. Pass the phone
+          to the named DJ. Scan permissions stay the same.
+        </small>
+        <div ref={djList}>
+          {djs.map((name, i) => (
+            <div className="teamEntry" key={i}>
+              <b>{i + 1}</b>
+              <input
+                aria-label={"DJ " + (i + 1)}
+                placeholder="Scanner name"
+                maxLength={24}
+                value={name}
+                autoComplete="off"
+                enterKeyHint="next"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing) {
+                    e.preventDefault();
+                    if (name.trim() && i === djs.length - 1 && djs.length < 16)
+                      addDj();
+                  }
+                }}
+                onChange={(e) =>
+                  setDjs(djs.map((dj, j) => (i === j ? e.target.value : dj)))
+                }
+              />
+              <button
+                className="iconBtn"
+                type="button"
+                aria-label={"Remove DJ " + (i + 1)}
+                onClick={() => setDjs(djs.filter((_, j) => i !== j))}
+              >
+                <Trash2 size={17} />
+              </button>
+            </div>
+          ))}
+        </div>
+        {djs.length < 16 && (
+          <button type="button" className="soft addTeam" onClick={addDj}>
+            <Plus size={18} /> Add DJ
+          </button>
+        )}
+        {djNames.length > 1 && (
+          <label className="profileChoice turnChoice">
+            {room.round && !restart ? "Next DJ" : "Starting DJ"}
+            <select
+              value={djNames.includes(nextDj) ? nextDj : ""}
+              onChange={(e) => setNextDj(e.target.value)}
+            >
+              <option value="">Default · {suggestedDj}</option>
+              {djNames.map((name, i) => (
+                <option key={i}>{name}</option>
+              ))}
+            </select>
+          </label>
+        )}
+      </section>
+      {(room.round || room.board?.winner) && (
+        <label className="restartGame">
+          <input
+            type="checkbox"
+            checked={restart}
+            onChange={(e) => setRestart(e.target.checked)}
+          />
+          Start a new game and clear the current turn, scores and team seats
+        </label>
+      )}
+      {room.onDevice && (
+        <small>These settings apply to this device session.</small>
+      )}
+      {error && (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+      <button className="primary" disabled={saving || room.busy}>
+        {saving ? "Saving…" : restart ? "Start new game" : "Save game settings"}
+      </button>
+    </form>
+  );
+}
+
+export function DJLine({ dj, next }: { dj?: string; next?: string }) {
+  if (!dj && !next) return null;
+  return (
+    <div className="djLine" aria-live="polite">
+      <Headphones size={18} />
+      {dj && (
+        <span>
+          DJ <strong>{dj}</strong>
+        </span>
+      )}
+      {next && next !== dj && (
+        <span>
+          Next DJ <strong>{next}</strong>
+        </span>
+      )}
+    </div>
+  );
+}
+
+export function Turn({ name, next }: { name: string; next?: string }) {
+  return (
+    <div className="teamTurn">
+      <Users size={18} />
+      <div>
+        <small>Current turn</small>
+        <strong>{name}</strong>
+      </div>
+      {next && next !== name && (
+        <div className="comingUp">
+          <small>Up next</small>
+          <span>{next}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Only the visual clock advances locally. Roon and the server own both deadlines.
+export function useClock(
+  source: object | undefined,
+  ms: number,
+  running: boolean,
+  step = 125,
+) {
+  const [sample, read] = useState({ source, ms });
+  useEffect(() => {
+    if (!running || ms <= 0) return;
+    const until = performance.now() + ms;
+    let id: number;
+    function frame() {
+      const left = Math.max(0, until - performance.now());
+      read({ source, ms: left });
+      if (left > 0)
+        id = window.setTimeout(frame, Math.min(step, left % 1000 || 1000));
+    }
+    frame();
+    return () => window.clearTimeout(id);
+  }, [source, ms, running, step]);
+  return running && source === sample.source ? sample.ms : ms;
+}
+
+export function Countdown({ timer }: { timer: CardTimer }) {
+  const ms = useClock(timer, timer.remainingMs, timer.running, 1000);
+  const seconds = Math.ceil(ms / 1000);
+  return (
+    <div className="listening">
+      <div
+        className={
+          "timeReadout" + (seconds <= 5 && timer.seconds ? " finalSeconds" : "")
+        }
+      >
+        <Timer size={18} />
+        {timer.seconds ? (
+          <>
+            <strong role="timer" aria-label="Time left">
+              {clock(seconds)}
+            </strong>
+            <div className="timeTrack" aria-hidden="true">
+              <div style={{ width: (100 * seconds) / timer.seconds + "%" }} />
+            </div>
+          </>
+        ) : (
+          <strong className="noLimit">Full song</strong>
+        )}
+        {timer.purchases > 0 && (
+          <span className="coinCount">
+            <Coins size={16} /> × {timer.purchases}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,49 @@
+# Optional overlay. See README for the private proxy and Roon setup.
+services:
+  player:
+    volumes:
+      - type: bind
+        source: ./audio-run
+        target: /run/spinroom
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.audio-route
+        target: /run/spinroom-route
+        read_only: true
+        bind:
+          create_host_path: false
+    environment:
+      DEVICE_SOCKET: /run/spinroom/listen.sock
+      DEVICE_ROUTE_FILE: /run/spinroom-route
+      DEVICE_NAME: "${DEVICE_NAME:-Spinroom Remote}"
+  receiver:
+    image: spinroom-audio:local
+    build: ./audio
+    user: "1000:1000"
+    init: true
+    network_mode: host
+    restart: unless-stopped
+    cpuset: "${CPUSET:-0-1}"
+    cpus: 0.25
+    cpu_shares: 64
+    mem_limit: 128m
+    pids_limit: 24
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    volumes:
+      - type: bind
+        source: ./audio-run
+        target: /run/spinroom
+        bind:
+          create_host_path: false
+    environment:
+      PLAYER_MAC: "${PLAYER_MAC:?Set a stable, private MAC for the receiver}"
+      PLAYER_NAME: "${DEVICE_NAME:-Spinroom Remote}"
+    logging:
+      driver: json-file
+      options:
+        max-size: "1m"
+        max-file: "2"
