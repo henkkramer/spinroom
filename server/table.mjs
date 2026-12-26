@@ -35,12 +35,17 @@ export const tableActions = new Set([
   "vote",
   "tie",
   "deal-starters",
+  "assign-buzz",
+  "void-song",
+  "correct-year",
+  "rematch",
 ]);
 
 // An invitation grants access to the room, never to its answers. A browser's
 // seat lives on the server and is frozen during competitive play.
 export class Table {
   seats = new WeakMap();
+  watchers = new WeakSet();
   drawn = new Set();
   records = new Map();
   constructor(room) {
@@ -71,7 +76,17 @@ export class Table {
   get buzzGame() {
     return this.rules.style === "buzz";
   }
+  get sharedBuzz() {
+    return this.buzzGame && this.rules.shared;
+  }
+  get missingStarters() {
+    if (this.rules.style !== "timeline" || this.rules.paper) return [];
+    return [...this.records]
+      .filter(([, rows]) => !rows.some((r) => r.starter && r.year))
+      .map(([team]) => team);
+  }
   buzzerTeams(scanner) {
+    if (this.sharedBuzz) return new Set(this.room.game.teams);
     return new Set(
       [...this.room.players.keys(), scanner]
         .map((p) => this.team(p))
@@ -96,6 +111,7 @@ export class Table {
     const timeline = game.rules?.style === "timeline";
     const style = game.rules?.style ?? "classic";
     if (fresh || this.style !== style) {
+      this.watchers = new WeakSet();
       this.records.clear();
       this.drawn.clear();
       this.seats = new WeakMap();
@@ -134,6 +150,9 @@ export class Table {
       rules.style !== this.rules.style ||
       rules.reveal !== this.rules.reveal ||
       rules.pass !== this.rules.pass ||
+      !!rules.shared !== !!this.rules.shared ||
+      (rules.voting !== false) !== (this.rules.voting !== false) ||
+      !!rules.paper !== !!this.rules.paper ||
       rules.guard !== this.rules.guard;
     check(
       !this.replacing || !changed || reset,
@@ -159,7 +178,15 @@ export class Table {
         "Check the starting cards.",
       );
       for (const row of starters) if (row?.year != null) year(row.year);
-      if (this.live && this.rules.guard && !reset)
+      if (
+        (this.live ||
+          (this.room.card &&
+            this.rules.style === "timeline" &&
+            rules.style === "timeline" &&
+            !this.rules.paper)) &&
+        this.rules.guard &&
+        !reset
+      )
         check(
           !starters.some(
             (s, i) =>
@@ -167,7 +194,7 @@ export class Table {
               (this.records.get(game.teams[i])?.find((c) => c.starter)?.year ??
                 null),
           ),
-          "Set starter years between turns.",
+          "Start a new game to change the starting years.",
           409,
         );
     }
@@ -176,6 +203,12 @@ export class Table {
     return this.seats.get(user) || undefined;
   }
   canDeal(user) {
+    if (
+      this.watchers.has(user) ||
+      this.missingStarters.length ||
+      (this.buzzGame && this.buzzerTeams(user).size < 2)
+    )
+      return false;
     if (this.winner || this.awaitingPass || (this.live && this.rules.guard))
       return false;
     if (this.rules.reveal === "opponents")
@@ -186,6 +219,12 @@ export class Table {
     return true;
   }
   deal(user, body) {
+    check(!this.watchers.has(user), "Choose a team or Help scan first.", 403);
+    check(
+      !this.missingStarters.length,
+      "Set starter years or choose Paper timeline before scanning.",
+      409,
+    );
     check(!this.winner, "The game is over. Start a new game.", 409);
     if (this.buzzGame && !this.live)
       check(
@@ -239,16 +278,37 @@ export class Table {
   }
   // Draw only from reviewed or confidently matched cards. No provider
   // request, background scan, or unconfirmed suggestion is needed.
+  readyCounts() {
+    // All phones share one count per library revision, even on transport updates.
+    const { library } = this.room;
+    if (library.readyCache?.version !== library.version) {
+      let songs = 0,
+        dated = 0;
+      for (const [key, item] of library.items) {
+        const track = this.readyTrack(key, item);
+        if (!track?.title || !track.artist) continue;
+        songs++;
+        if (library.date(key)) dated++;
+      }
+      library.readyCache = { version: library.version, songs, dated };
+    }
+    return library.readyCache;
+  }
+  readyTrack(key, item) {
+    const { room } = this;
+    return (
+      room.cards.overrides[key] ??
+      room.cards.matches[key]?.match ??
+      (room.demo && [90001, 90002, 90004, 90006].includes(item.number)
+        ? room.cards.source(key)
+        : undefined)
+    );
+  }
   pool() {
     const { room } = this;
     const eligible = [];
     for (const [key, item] of room.library.items) {
-      const track =
-        room.cards.overrides[key] ??
-        room.cards.matches[key]?.match ??
-        (room.demo && [90001, 90002, 90004, 90006].includes(item.number)
-          ? room.cards.source(key)
-          : undefined);
+      const track = this.readyTrack(key, item);
       if (
         track?.title &&
         track.artist &&
@@ -267,7 +327,9 @@ export class Table {
       eligible.length,
       this.paidReplacement
         ? "No other matched cards are available. Scan a different card."
-        : "No ready cards. Match songs and years in Card library first.",
+        : this.rules.style === "timeline"
+          ? "No ready cards. Match songs and years in Card library first."
+          : "No ready cards. Match songs in Card library first.",
       409,
     );
     let pool = eligible.filter((x) => !this.drawn.has(x.code.key));
@@ -312,12 +374,14 @@ export class Table {
       !this.live ||
       this.rules.redraw === false ||
       card.turn.buzz ||
-      card.turn.out.length ||
+      card.turn.attempt ||
       card.turn.released ||
       (!user.host && settings.guestScans === false)
     )
       return false;
-    if (this.rules.pass) return user.host || card.turn.scanner === user;
+    if (this.watchers.has(user)) return false;
+    if (this.rules.pass || this.sharedBuzz)
+      return user.host || card.turn.scanner === user;
     return (
       user.host ||
       (this.buzzGame && card.turn.contenders.has(this.team(user))) ||
@@ -358,6 +422,7 @@ export class Table {
   reveal(user) {
     const { card } = this.room;
     const turn = card.turn;
+    check(!this.watchers.has(user), "Spectators cannot flip a card.", 403);
     const peek = this.opponent(user);
     check(this.live && !turn.discarding, "This turn is over.", 409);
     if (this.classicPeek) {
@@ -403,6 +468,9 @@ export class Table {
     const mine = screen ? undefined : this.team(user);
     const tapped = !!turn?.tapped.has(user);
     const playing = !!turn?.voters?.has(user);
+    const watching = this.watchers.has(user);
+    const single = this.sharedBuzz;
+    const sharedPhone = single && turn?.scanner === user;
     const contest = turn?.contest;
     const show =
       turn?.released &&
@@ -436,6 +504,13 @@ export class Table {
                 : 0,
             voted: contest.votes.size,
             total: contest.electorate.size,
+            ...(contest.phase === "vote"
+              ? {
+                  waiting: [...contest.electorate].filter(
+                    (team) => !contest.votes.has(team),
+                  ),
+                }
+              : {}),
             ...(contest.phase === "tie" ? { yes: contest.yes } : {}),
             ...(!screen
               ? {
@@ -468,9 +543,32 @@ export class Table {
     return {
       ...board,
       mine,
+      watching,
+      missingStarters: this.missingStarters,
+      joined:
+        this.buzzGame && !single ? [...this.buzzerTeams(user)] : undefined,
+      readyCards:
+        !this.live || !this.rules.guard
+          ? this.rules.style === "timeline"
+            ? this.readyCounts().dated
+            : this.readyCounts().songs
+          : undefined,
+      waitingTeams:
+        this.live && turn.voters && !turn.released && !this.classicPeek
+          ? [
+              ...new Set(
+                [...turn.voters]
+                  .filter((p) => !turn.tapped.has(p))
+                  .map((p) => this.team(p))
+                  .filter(Boolean),
+              ),
+            ]
+          : undefined,
+      canCorrect: !!(user.host && this.canCorrect),
       needsTeam: !!(
         room.game.teams.length &&
         !this.rules.pass &&
+        !single &&
         !this.seats.has(user) &&
         !this.live &&
         !this.replacing &&
@@ -480,8 +578,9 @@ export class Table {
         this.live &&
         this.buzzGame &&
         !turn.buzz &&
-        turn.contenders?.has(mine) &&
-        !turn.out.includes(mine)
+        (single
+          ? sharedPhone
+          : turn.contenders?.has(mine) && !turn.out.includes(mine))
       ),
       canRelease: !!(
         this.live &&
@@ -512,6 +611,7 @@ export class Table {
         (!this.live && !this.replacing) ||
         (!this.rules.guard && !this.protected),
       canAnswer: !!(
+        !watching &&
         this.live &&
         !turn.released &&
         !tapped &&
@@ -522,6 +622,7 @@ export class Table {
       letters: this.replacing ? undefined : turn?.letters,
       attempt: turn?.attempt,
       gap: this.replacing ? undefined : turn?.gap,
+      gapVersion: turn?.gapVersion ?? 0,
       guess:
         turn && !this.replacing && (participant || turn.released)
           ? turn.guess
@@ -550,12 +651,61 @@ export class Table {
       ...(date ? { year: date.year, verified: !!date.verified } : {}),
     };
   }
+  get canCorrect() {
+    const { card } = this.room;
+    return (
+      this.rules.style === "timeline" &&
+      card?.turn.gap &&
+      card.turn.scoredDate &&
+      this.records.has(card.team) &&
+      !card.turn.corrected &&
+      ["won", "missed"].includes(card.turn.result)
+    );
+  }
+  correctYear(value) {
+    const { card } = this.room;
+    const turn = card.turn,
+      date = year(value);
+    check(
+      this.canCorrect && date !== turn.scoredDate.year,
+      "Choose a different year for the last placement.",
+      409,
+    );
+    const list = this.records.get(card.team);
+    if (turn.awarded) {
+      check(list.at(-1) === turn.entry, "The score has changed.", 409);
+      list.pop();
+    }
+    turn.corrected = true;
+    turn.scoredDate = { year: date, verified: true };
+    turn.awarded = undefined;
+    turn.result = this.fits(date) ? "won" : "missed";
+    if (turn.result === "won") this.award(card.team, date);
+    const wasWinner = !!this.winner;
+    this.winner = [...this.records].find(
+      ([, rows]) => rows.length >= this.rules.target,
+    )?.[0];
+    if (this.rules.pass && (wasWinner || turn.awaitingPass))
+      turn.awaitingPass = !this.winner;
+  }
+  award(team, date) {
+    const turn = this.room.card.turn,
+      list = this.records.get(team);
+    turn.entry = { ...this.answer(), year: date ?? null };
+    list.push(turn.entry);
+    if (list.length >= this.rules.target) this.winner = team;
+    turn.awarded = team;
+  }
+  fits(date) {
+    const { before, after } = this.room.card.turn.gap;
+    return (
+      (before === null || date >= before) && (after === null || date <= after)
+    );
+  }
   async scorePlacement(date) {
     const { card } = this.room;
-    const { before, after } = card.turn.gap;
     // Both adjacent gaps accept a card from the same year.
-    const fits =
-      (before === null || date >= before) && (after === null || date <= after);
+    const fits = this.fits(date);
     await this.finish(
       fits ? "won" : "missed",
       fits ? card.team : undefined,
@@ -572,12 +722,7 @@ export class Table {
         verified: date !== saved?.year || !!saved?.verified,
       };
     }
-    if (team) {
-      const list = this.records.get(team);
-      list.push({ ...this.answer(), year: date ?? null });
-      if (list.length >= this.rules.target) this.winner = team;
-      turn.awarded = team;
-    }
+    if (team) this.award(team, date);
     turn.result = result;
     clearTimeout(turn.contest?.timer);
     turn.contest = undefined;
@@ -603,10 +748,51 @@ export class Table {
       "Wait until the card player is ready.",
       409,
     );
+    if (action === "correct-year") {
+      host(user);
+      check(
+        card && card.round === body.round && this.canCorrect,
+        "That score can no longer be changed.",
+        409,
+      );
+      this.correctYear(body.year);
+      room.changed();
+      return { ok: true };
+    }
+    if (action === "rematch") {
+      host(user);
+      check(
+        this.winner && card?.round === body.round && card.turn.result,
+        "The game has changed.",
+        409,
+      );
+      if (body.deal)
+        check(
+          this.rules.style === "timeline" &&
+            !this.rules.paper &&
+            this.pool().length > this.records.size,
+          "Choose printed starters or match more songs.",
+          409,
+        );
+      const { seats, watchers } = this;
+      room.clock?.close();
+      room.clock = null;
+      room.card = null;
+      room.overrideTeam = undefined;
+      this.overrideDj = undefined;
+      room.revision++;
+      room.slots.fill(undefined);
+      this.configure(room.game, [], true);
+      this.seats = seats;
+      this.watchers = watchers;
+      if (body.deal) return this.act(user, "deal-starters", {});
+      room.changed();
+      return { ok: true };
+    }
     if (action === "deal-starters") {
       host(user);
       check(
-        !card && this.rules.style === "timeline",
+        !room.card && this.rules.style === "timeline" && !this.rules.paper,
         "Deal starters before the first turn.",
         409,
       );
@@ -640,10 +826,18 @@ export class Table {
         body.team === "" || room.game.teams.includes(body.team),
         "Choose a team.",
       );
+      check(!this.sharedBuzz, "The table shares one phone.", 409);
+      if (!body.team && body.watch && !user.host) this.watchers.add(user);
+      else this.watchers.delete(user);
       this.seats.set(user, body.team);
       room.changed();
       return { ok: true };
     }
+    check(
+      !this.watchers.has(user),
+      "Watch only is read-only. Choose a team or Help scan.",
+      403,
+    );
     if (action === "handoff") {
       check(
         this.awaitingPass && body.round === card.round,
@@ -718,7 +912,17 @@ export class Table {
           "Only the active team can place this card.",
           403,
         );
-        check(!turn.gap, "Your team already locked a placement.", 409);
+        check(
+          !turn.gap ||
+            (body.change === true && body.gapVersion === turn.gapVersion),
+          "Your team already locked a placement.",
+          409,
+        );
+        check(
+          this.rules.paper || body.index !== undefined,
+          "Choose one of the displayed gaps.",
+          409,
+        );
         if (body.index !== undefined) {
           const dates = this.records
             .get(card.team)
@@ -740,6 +944,7 @@ export class Table {
           );
           turn.gap = { before, after };
         }
+        turn.gapVersion = (turn.gapVersion ?? 0) + 1;
         break;
       }
       case "letter": {
@@ -764,6 +969,11 @@ export class Table {
         check(!turn.buzz, "Finish the current answer first.", 409);
         check(!turn.released, "Already revealed.", 409);
         check(
+          rules.style !== "timeline" || rules.paper || turn.gap,
+          "Choose a gap before revealing.",
+          409,
+        );
+        check(
           !turn.voters ||
             (this.rules.reveal === "together" &&
               turn.voters.size === turn.tapped.size),
@@ -781,7 +991,7 @@ export class Table {
       case "end-turn":
         host(user);
         check(
-          !turn.buzz && !turn.out.length,
+          !turn.buzz && !turn.attempt,
           "The first buzz locks redraws for this song.",
           409,
         );
@@ -822,7 +1032,7 @@ export class Table {
     const { clock, card } = room;
     const turn = card.turn;
     clearTimeout(turn.contest.timer);
-    turn.out.push(turn.buzz);
+    if (!this.sharedBuzz) turn.out.push(turn.buzz);
     turn.attempt++;
     turn.buzz = undefined;
     turn.contest = undefined;
@@ -848,9 +1058,22 @@ export class Table {
     const mine = this.team(user);
     check(this.buzzGame, "Buzzer mode is not active.", 409);
     check(body.attempt === turn.attempt, "That chance has passed.", 409);
+    if (action === "void-song") {
+      host(user);
+      check(
+        turn.contest && turn.contest.phase === body.phase,
+        "That answer has changed.",
+        409,
+      );
+      await this.finish("void");
+      room.changed();
+      return { ok: true };
+    }
     if (action === "buzz") {
       check(
-        mine && turn.contenders.has(mine) && !turn.out.includes(mine),
+        this.sharedBuzz
+          ? turn.scanner === user
+          : mine && turn.contenders.has(mine) && !turn.out.includes(mine),
         "Your team cannot buzz this round.",
         403,
       );
@@ -871,7 +1094,7 @@ export class Table {
         409,
       );
       // First press reserves both the team and the phone before any I/O.
-      turn.buzz = mine;
+      turn.buzz = this.sharedBuzz ? "Table" : mine;
       clock.stop();
       await clock.pause();
       if (clock.issue || !clock.current) {
@@ -908,7 +1131,7 @@ export class Table {
         c.phase = "confirm";
         room.changed();
       }
-      if (["judge", "timely", "verdict"].includes(action)) {
+      if (["judge", "timely", "verdict", "assign-buzz"].includes(action)) {
         check(
           c.phone === user,
           "Only the phone that buzzed can check this answer.",
@@ -940,8 +1163,20 @@ export class Table {
         if (body.correct) {
           // From this point the song is public and cannot be resumed.
           turn.released = true;
-          c.phase = "vote";
+          if (this.sharedBuzz) c.phase = "assign";
+          else if (this.rules.voting === false)
+            await this.finish("won", turn.buzz);
+          else c.phase = "vote";
         } else await this.missBuzz();
+      } else if (action === "assign-buzz") {
+        check(
+          this.sharedBuzz &&
+            c.phase === "assign" &&
+            turn.contenders.has(body.team),
+          "Choose the team that buzzed.",
+          409,
+        );
+        await this.finish("won", body.team);
       } else if (action === "vote") {
         check(
           c.phase === "vote" && typeof body.correct === "boolean",

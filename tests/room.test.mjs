@@ -86,8 +86,12 @@ test("a switch closes requests, hides metadata from all snapshots and expires ol
   );
   assert(!JSON.stringify(room.snapshot(guest)).includes("September"));
   await assert.rejects(run("control", { action: "next" }));
-  await run("mode", { mode: "party" });
-  await assert.rejects(run("queue", result, guest), { status: 409 });
+  await run("mode", {
+    mode: "party",
+    confirm: true,
+    round: room.snapshot(host).round,
+  });
+  await assert.rejects(run("queue", result, guest), { status: 403 });
   await run("zone", { id: "kitchen" });
   assert(!room.snapshot(guest).open);
   assert.equal(room.snapshot(host).requests.length, 0);
@@ -259,7 +263,11 @@ test("guest scans play once in card mode, with an independent reveal for the cur
     status: 403,
   });
   assert.equal((await run("reveal", { round: updated })).title, "Bad Guy");
-  await run("mode", { mode: "party" });
+  await run("mode", {
+    mode: "party",
+    confirm: true,
+    round: room.snapshot(host).round,
+  });
   await assert.rejects(run("scan", { code: first }, guest), { status: 403 });
   assert.equal(room.snapshot(guest).open, false);
 });
@@ -418,7 +426,11 @@ test("guest manual lookup and silent host remap persist across restarts and stal
   await fixed.run("scan", { code }, guest);
   assert.equal(fixed.player.current.title, "Midnight City");
   assert.equal(fixed.room.snapshot(guest).played, true);
-  await fixed.run("mode", { mode: "party" });
+  await fixed.run("mode", {
+    mode: "party",
+    confirm: true,
+    round: fixed.room.snapshot(host).round,
+  });
   await fixed.run("unlink", { mapping, previous: change });
   assert.deepEqual((await setup(store).run("mappings")).mappings, []);
   assert.equal(store.read("cards")[mapping], undefined);

@@ -556,7 +556,7 @@ nav button[aria-pressed="false"]:hover,
 .num,
 .duration {
   font-size: 14px;
-  color: #757570;
+  color: #5b5c55;
   font-variant-numeric: tabular-nums;
   font-weight: 500;
   min-width: 20px;

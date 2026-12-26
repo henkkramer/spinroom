@@ -41,6 +41,9 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       letters,
       redraw = true,
       answerSeconds = 10,
+      shared = false,
+      voting = true,
+      paper = false,
     } = rules;
     check(["classic", "timeline", "buzz"].includes(style), "Choose a game.");
     check(
@@ -52,7 +55,9 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       "Choose a target of 2–50.",
     );
     check(
-      [guard, pass, letters, redraw].every((flag) => typeof flag === "boolean"),
+      [guard, pass, letters, redraw, shared, voting, paper].every(
+        (flag) => typeof flag === "boolean",
+      ),
       "Check your game options.",
     );
     if (style === "timeline" || pass)
@@ -67,7 +72,7 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       );
     check(
       !buzz || (!pass && reveal === "together"),
-      "Buzzer games need separate phones and a shared reveal.",
+      "Choose the Buzzer phone setup and a shared reveal.",
     );
     check(
       !pass || reveal !== "opponents",
@@ -81,7 +86,8 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       pass,
       letters: letters && !buzz,
       redraw,
-      ...(buzz ? { answerSeconds } : {}),
+      ...(buzz ? { answerSeconds, shared, voting: !shared && voting } : {}),
+      ...(style === "timeline" ? { paper } : {}),
     };
   }
   return game;
@@ -273,7 +279,7 @@ export class CardClock {
         canBuy:
           active &&
           !this.card.turn?.buzz &&
-          !this.card.turn?.out?.length &&
+          !this.card.turn?.attempt &&
           this.expired &&
           status.state === "paused" &&
           !this.pending,

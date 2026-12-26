@@ -132,64 +132,6 @@ export function PackPanel({ rows, job, reload }: Props) {
   const count = enabled.reduce((n, p) => p.count + n, 0);
   return (
     <section className="packPanel">
-      <div className="libProgress">
-        <div>
-          <h2>
-            {enabled.length} {enabled.length === 1 ? "pack" : "packs"} ·{" "}
-            {count.toLocaleString("en")} cards
-          </h2>
-          <p>
-            Sync looks for unresolved recordings and missing years while Roon is
-            idle. Check suggested dates against your cards.
-          </p>
-          {progress && (
-            <small role="status">
-              {job.running ? "Checking" : job.paused ? "Paused" : "Finished"} ·{" "}
-              {job.deck || "All enabled packs"} · {job.done} / {job.total}{" "}
-              {job.waiting && " · " + job.waiting}
-            </small>
-          )}
-        </div>
-        <div className="packActions">
-          {job?.running ? (
-            <button
-              className="primary"
-              disabled={busy}
-              onClick={() => submit("pause")}
-            >
-              <Pause size={17} /> Pause sync
-            </button>
-          ) : (
-            <>
-              <select
-                aria-label="Packs to sync"
-                disabled={busy || !enabled.length}
-                value={scope}
-                onChange={(e) => setScope(e.target.value)}
-              >
-                <option value="">All enabled packs</option>
-                {enabled.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name} · {p.id}
-                  </option>
-                ))}
-              </select>
-              <button
-                className="primary"
-                disabled={busy || !enabled.length}
-                onClick={() => submit("sync")}
-              >
-                <RefreshCw size={17} />
-                {dirty
-                  ? "Save & sync to Roon"
-                  : job?.paused && job.scope === "sync" && job.deck === scope
-                    ? "Resume sync"
-                    : "Sync to Roon"}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
       <div className="packFilter">
         <label className="packSearch">
           <Search size={18} />
@@ -228,6 +170,74 @@ export function PackPanel({ rows, job, reload }: Props) {
           </button>
         )}
       </div>
+      {(enabled.length > 0 || job?.running) && (
+        <details className="syncDetails">
+          <summary>
+            {enabled.length} selected · {count.toLocaleString("en")} cards ·{" "}
+            {job?.running ? "Syncing…" : "Sync to Roon"}
+          </summary>
+          <div className="libProgress">
+            <div>
+              <p>
+                Sync looks for unresolved recordings and missing years while
+                Roon is idle. Check suggested dates against your cards.
+              </p>
+              {progress && (
+                <small role="status">
+                  {job.running
+                    ? "Checking"
+                    : job.paused
+                      ? "Paused"
+                      : "Finished"}{" "}
+                  · {job.deck || "All enabled packs"} · {job.done} / {job.total}{" "}
+                  {job.waiting && " · " + job.waiting}
+                </small>
+              )}
+            </div>
+            <div className="packActions">
+              {job?.running ? (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() => submit("pause")}
+                >
+                  <Pause size={17} /> Pause sync
+                </button>
+              ) : (
+                <>
+                  <select
+                    aria-label="Packs to sync"
+                    disabled={busy || !enabled.length}
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value)}
+                  >
+                    <option value="">All enabled packs</option>
+                    {enabled.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} · {p.id}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    className="primary"
+                    disabled={busy || !enabled.length}
+                    onClick={() => submit("sync")}
+                  >
+                    <RefreshCw size={17} />
+                    {dirty
+                      ? "Save & sync to Roon"
+                      : job?.paused &&
+                          job.scope === "sync" &&
+                          job.deck === scope
+                        ? "Resume sync"
+                        : "Sync to Roon"}
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </details>
+      )}
       {info && (
         <p role="status" className="libNotice">
           {info}
@@ -240,7 +250,8 @@ export function PackPanel({ rows, job, reload }: Props) {
         <>
           <div className="packSummary">
             <span>
-              {visible.length} of {options.length} packs{" "}
+              {visible.length} of {options.length} packs
+              {dirty ? " · Unsaved" : ""}{" "}
               {data && !data.online ? "· Offline list" : ""}
             </span>
             <button

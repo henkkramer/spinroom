@@ -329,7 +329,11 @@ function App() {
     if (room?.mode === value) return;
     if (!room?.host) return show("settings");
     try {
-      await api("mode", { mode: value });
+      await api("mode", {
+        mode: value,
+        round: room.round,
+        confirm: value === "party" && !!room.round,
+      });
     } catch (e) {
       notify(message(e));
     }
@@ -435,7 +439,9 @@ function App() {
           <div className="topRight">
             <button className="zone" onClick={() => show("settings")}>
               <Speaker size={17} />
-              <span>{room.zone || "Set up Roon"}</span>
+              <span>
+                {room.zone || (room.paired ? "Choose speaker" : "Set up Roon")}
+              </span>
               {room.host && <ChevronDown size={14} />}
             </button>
             {canInvite && (

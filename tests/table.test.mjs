@@ -13,6 +13,7 @@ const host = { host: true },
 const config = { teams: ["A", "B"], rotate: true, duration: 15, extra: null };
 const rules = {
   style: "timeline",
+  paper: true, // These fixtures include physical starter cards and free-entry gaps.
   target: 3,
   reveal: "together",
   pass: false,
@@ -326,7 +327,7 @@ test("buzzer full tracks and a changed output never resume an unrelated song", a
   assert(!state().active);
 });
 test("draws respect saved mappings, year availability, guest switch and exhaustion", async (t) => {
-  const { send, state, room } = await setup(t);
+  const { send, state, room } = await setup(t, { paper: false });
   const old = room.player.current;
   await send(host, "deal-starters");
   const starts = state().board.scores.map((s) => s.cards[0]);

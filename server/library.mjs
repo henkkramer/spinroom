@@ -672,6 +672,7 @@ export class Library {
     if (!j.dirty) return;
     this.room.store.save("matches", this.cards.matches);
     j.dirty = 0;
+    this.room.changed();
   }
   schedule(j, ms) {
     if (this.job !== j || !j.running) return;
@@ -705,6 +706,7 @@ export class Library {
       if (j.scope === "sync") this.matchYears({ deck: j.deck }, true);
       j.running = false;
       j.waiting = "";
+      this.room.changed();
       return;
     }
     const delay = this.room.demo ? 90 : 850;

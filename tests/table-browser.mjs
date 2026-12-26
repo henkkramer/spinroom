@@ -94,7 +94,7 @@ try {
   await host.getByLabel("Starting DJ").selectOption("Alex");
   await shot(host, "game-setup");
   await click(host, "Save game settings");
-  await click(host, "Watch only");
+  await click(host, "Host only");
   await click(blue, "Join Blue");
   await click(teammate, "Join Blue");
   await click(gold, "Join Gold");
@@ -161,7 +161,7 @@ try {
   assert.deepEqual(response, [403, "The TV scoreboard is read-only."]);
   await click(blue, "Title hint");
   await click(blue, "Before 1980");
-  await blue.getByPlaceholder("Title and artist").fill("ABBA with a song");
+  await blue.getByPlaceholder("Optional team guess").fill("ABBA with a song");
   await click(blue, "Lock answer");
   await text(host, "ABBA with a song");
   await text(teammate, "ABBA with a song");
@@ -186,7 +186,7 @@ try {
   await host.getByLabel("Reveal answers").selectOption("opponents");
   await host.getByText(/Start a new game and clear/).click();
   await click(host, "Start new game");
-  await click(host, "Watch only");
+  await click(host, "Host only");
   await click(blue, "Join Blue");
   await click(teammate, "Join Blue");
   await click(gold, "Join Gold");
@@ -264,7 +264,7 @@ try {
   await host.getByLabel("Answer time").selectOption("5");
   await host.getByText(/Start a new game and clear/).click();
   await click(host, "Start new game");
-  await click(host, "Watch only");
+  await click(host, "Host only");
   await click(blue, "Join Blue");
   await click(gold, "Join Gold");
   await gold.getByRole("dialog").waitFor({ state: "detached" });
@@ -399,6 +399,10 @@ try {
   await click(host, "Packs");
   const extra = host.getByRole("checkbox", { name: "Bonus songs · EXTRA" });
   await extra.check();
+  await click(host, "Recordings");
+  await click(host, "Packs");
+  assert(await extra.isChecked());
+  await host.locator(".syncDetails summary").click();
   await host.getByLabel("Packs to sync").selectOption("EXTRA");
   await click(host, "Save & sync to Roon");
   await host.getByText(/Finished · EXTRA · 2 \/ 2/).waitFor();

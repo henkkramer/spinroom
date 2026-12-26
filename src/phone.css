@@ -1438,3 +1438,94 @@
 .cardPage .game .locked + .deal {
   margin-top: 8px;
 }
+
+/* Put the action and its reason together even on touch-only screens. */
+.cardPage .transportHelp,
+.cardPage .readyNote {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.3;
+  color: #55554d;
+  margin-top: 4px;
+}
+.cardPage .readyNote {
+  margin: 8px 0;
+}
+.cardPage .phone button:disabled:not(.cardFace) {
+  color: #62625c;
+}
+.cardPage .packLink {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+  color: var(--ink);
+}
+.cardPage .meta .miniScore .waitFor {
+  color: #75513a;
+  max-width: 45vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cardPage .lower .textBtn {
+  min-height: 40px;
+  margin: auto;
+  font-size: 14px;
+}
+.cardPage .teamAward {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 9px;
+  max-height: 30dvh;
+  overflow: auto;
+}
+.cardPage .teamAward button {
+  height: auto;
+  min-height: 48px;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.cardPage .starterSetup {
+  display: grid;
+  gap: 8px;
+  text-align: center;
+  padding-top: 6px;
+}
+.cardPage .starterSetup small {
+  color: #575751;
+}
+.cardPage .pickSummary .textBtn {
+  min-height: 42px;
+}
+.cardPage .readyNote,
+.cardPage .votes p,
+.cardPage .cover p {
+  overflow-wrap: anywhere;
+}
+.cardPage .cover p {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@container (max-height:440px) {
+  .cardPage .phone.hasGaps .game .cardFace {
+    min-height: 56px;
+  }
+  .cardPage .hasGaps .historyShortcut,
+  .cardPage .hasGaps .hints {
+    display: none;
+  }
+  .cardPage .hasGaps .rowTitle {
+    height: 34px;
+  }
+  .cardPage .hasGaps .gaps {
+    max-height: 45px;
+  }
+  .typing .cardPage .transportHelp {
+    display: none;
+  }
+}

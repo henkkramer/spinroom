@@ -64,7 +64,10 @@ export function TurnFace({ room, send, pending }: Props) {
   const buzz = rules.style === "buzz";
   const timeline = rules.style === "timeline";
   const privateFlip =
-    rules.style === "classic" && !rules.guard && rules.reveal === "private";
+    !b.watching &&
+    rules.style === "classic" &&
+    !rules.guard &&
+    rules.reveal === "private";
   const ready = b.readiness;
   const release =
     b.canRelease ||
@@ -172,13 +175,27 @@ export function Transport({
   const b = room.board!,
     timer = room.timer!,
     rules = room.game?.rules ?? initialRules;
-  const buying = timer.canBuy && (room.host || room.guestScans);
+  const buying = !b.watching && timer.canBuy && (room.host || room.guestScans);
   const playing =
     timer.starting || room.state === "playing" || room.state === "loading";
   const disabled = pending || timer.pending || !!b.buzz;
+  const help = b.watching
+    ? "Watching only"
+    : b.buzz || b.attempt
+      ? "Time and redraw locked after the first buzz"
+      : !room.host
+        ? "Host controls playback"
+        : timer.canBuy
+          ? "Spend a token to keep listening"
+          : "";
   return (
     <>
-      <div className="transportRow">
+      <div
+        className="transportRow"
+        role="group"
+        aria-label="Playback"
+        aria-describedby={help ? "playback-reason" : undefined}
+      >
         <button
           className="pause"
           aria-label={playing ? "Pause" : "Play"}
@@ -219,6 +236,11 @@ export function Transport({
           Redraw
         </button>
       </div>
+      {help && (
+        <small className="transportHelp" id="playback-reason">
+          {help}
+        </small>
+      )}
       {rules.letters && (
         <div className="hints">
           <span>
@@ -249,45 +271,63 @@ export function Transport({
 export function Placement({ room, send, pending }: Props) {
   const b = room.board!;
   const [extra, setExtra] = useState("");
+  const [version, setVersion] = useState(0);
+  const paper = room.game?.rules?.paper;
   const [lo, setLo] = useState(""),
     [hi, setHi] = useState("");
   const years = (b.scores.find((s) => s.team === room.team)?.cards ?? [])
     .map((t) => t.year)
     .filter((y): y is number => !!y);
+  function choose(data: object) {
+    void send("place", { ...data, change: !!b.gap, gapVersion: version });
+    setExtra("");
+  }
+  function show(next: "paper" | "all") {
+    setVersion(b.gapVersion ?? 0);
+    setLo(String(b.gap?.before ?? ""));
+    setHi(String(b.gap?.after ?? ""));
+    setExtra(next);
+  }
   const choices = Array.from({ length: years.length + 1 }, (_, i) => (
     <button
       type="button"
       className="soft"
       key={i}
       disabled={pending}
-      onClick={() => send("place", { index: i })}
+      onClick={() => choose({ index: i })}
     >
       {gapLabel({ before: years[i - 1] ?? null, after: years[i] ?? null })}
     </button>
   ));
-  if (!b.canAnswer || b.gap) return null;
+  if (!b.canAnswer) return null;
   return (
     <section className="placement">
-      <div className="rowTitle">
-        {years.length > 3 ? (
-          <button className="moreGaps" onClick={() => setExtra("all")}>
-            All {years.length + 1} gaps <ChevronDown />
+      {b.gap ? (
+        <div className="pickSummary">
+          <LockKeyhole /> Placed <strong>{gapLabel(b.gap)}</strong>
+          <button
+            className="textBtn"
+            onClick={() => show(paper ? "paper" : "all")}
+          >
+            Change gap
           </button>
-        ) : (
-          <h3>Pick the gap</h3>
-        )}
-        <button onClick={() => setExtra("paper")}>
-          Paper timeline <ChevronRight />
-        </button>
-      </div>
-      {years.length ? (
-        <div className="gaps">{choices}</div>
-      ) : (
-        <button className="light paperButton" onClick={() => setExtra("paper")}>
+        </div>
+      ) : paper ? (
+        <button className="light paperButton" onClick={() => show("paper")}>
           Enter bordering years
         </button>
+      ) : (
+        <>
+          <div className="rowTitle">
+            <h3>Pick the gap</h3>
+            <button className="moreGaps" onClick={() => show("all")}>
+              All {years.length + 1} gaps <ChevronDown />
+            </button>
+          </div>
+          <div className="gaps">{choices}</div>
+        </>
       )}
-      {room.layout === "sleeve" && !!years.length && (
+      {!paper && !b.gap && room.layout === "sleeve" && !!years.length && (
         <div className="historyShortcut">
           <span className="miniYears">
             {years.slice(0, 4).map((y, i) => (
@@ -311,7 +351,7 @@ export function Placement({ room, send, pending }: Props) {
                 className="paper"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void send("place", {
+                  choose({
                     before: lo ? +lo : null,
                     after: hi ? +hi : null,
                   });
@@ -378,7 +418,11 @@ export function Guess({ room, pending, send }: Props) {
     >
       <input
         aria-label="Song title and artist"
-        placeholder="Title and artist"
+        placeholder={
+          room.game?.rules?.style === "timeline"
+            ? "Optional team guess"
+            : "Title and artist"
+        }
         value={guess}
         maxLength={100}
         autoComplete="off"
@@ -401,6 +445,30 @@ export function Buzzer({ room, pending, send }: Props) {
   const b = room.board!,
     c = b.contest;
   const out = b.out.includes(b.mine || "");
+  const shared = room.game?.rules?.shared;
+  const trust = shared || room.game?.rules?.voting === false;
+  if (c?.phase === "assign")
+    return (
+      <div className="votes" aria-live="polite">
+        <h3>
+          {c.own ? "Who gets the point?" : "Waiting for the shared phone"}
+        </h3>
+        {c.own && (
+          <div className="teamAward">
+            {b.scores.map(({ team }) => (
+              <button
+                key={team}
+                className="light"
+                disabled={pending}
+                onClick={() => send("assign-buzz", { team })}
+              >
+                {team}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
   if (!c)
     return (
       <div className="buzzBox">
@@ -411,11 +479,15 @@ export function Buzzer({ room, pending, send }: Props) {
               ? "Your team sits this song out."
               : b.out.length
                 ? b.out.join(", ") + " out this song"
-                : !b.mine
-                  ? "Join a team before the next song."
-                  : "First to buzz gets " +
-                    (room.game?.rules?.answerSeconds ?? 10) +
-                    " seconds to answer."}
+                : shared
+                  ? b.canBuzz
+                    ? "First to tap answers. Track misses at the table."
+                    : "Buzz on the shared phone."
+                  : !b.mine
+                    ? "Join a team before the next song."
+                    : "First to buzz gets " +
+                      (room.game?.rules?.answerSeconds ?? 10) +
+                      " seconds to answer."}
         </div>
         <button
           className="buzzNow"
@@ -473,15 +545,23 @@ export function Buzzer({ room, pending, send }: Props) {
       </h3>
       <p>
         {vote
-          ? c.voted + " of " + c.total + " other teams voted"
+          ? c.voted +
+            " of " +
+            c.total +
+            " other teams voted" +
+            (c.waiting?.length ? " · Waiting for " + c.waiting.join(", ") : "")
           : tie
             ? c.yes + " correct · " + c.yes + " incorrect"
             : confirm
               ? canAct
                 ? "Yes opens your private check. No ends your attempt."
-                : "The music stays paused until they confirm."
+                : "Reopen the same browser on the buzzing phone to confirm."
               : canAct
-                ? "Tap Correct to share the song for a vote."
+                ? shared
+                  ? "Correct lets you choose who scores."
+                  : trust
+                    ? "Correct awards your team one point."
+                    : "Tap Correct to share the song for a vote."
                 : "The answer stays hidden until a claim."}
       </p>
       {canAct && (

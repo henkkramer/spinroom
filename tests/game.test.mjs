@@ -289,7 +289,10 @@ test("old clocks cannot pause a new card, an unrelated track or a different mode
   assert.equal(player.state, "playing");
   assert(!status().active);
   await scan(a);
-  await run("mode", { mode: "party" });
+  await assert.rejects(run("mode", { mode: "party" }), { status: 409 });
+  await run("mode", { mode: "party", confirm: true, round: status().round });
+  assert.equal(player.state, "paused");
+  await player.control("play");
   await advance(5500);
   assert.equal(player.state, "playing");
   assert(!status().timer);
@@ -351,7 +354,7 @@ test("buffering preserves the clock, paused purchases expire with the room and o
   await assert.rejects(run("buy-time", { round, purchases: 0 }, guest), {
     status: 403,
   });
-  await run("zone", { id: "kitchen" });
+  await run("zone", { id: "kitchen", confirm: true, round });
   await assert.rejects(run("buy-time", { round, purchases: 0 }), {
     status: 409,
   });

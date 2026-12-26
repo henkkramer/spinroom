@@ -16,6 +16,9 @@ export type Rules = {
   letters: boolean;
   redraw?: boolean;
   answerSeconds?: number;
+  shared?: boolean;
+  voting?: boolean;
+  paper?: boolean;
   target: number;
 };
 export const initialRules: Rules = {
@@ -31,11 +34,19 @@ export type Answer = Track & { year?: number; verified?: boolean };
 export type Gap = { before: number | null; after: number | null };
 export type Board = {
   needsTeam?: boolean;
+  watching?: boolean;
+  missingStarters?: string[];
+  waitingTeams?: string[];
+  joined?: string[];
+  readyCards?: number;
+  canCorrect?: boolean;
+  gapVersion?: number;
   canRelease?: boolean;
   canFlipForAll?: boolean;
   canBuzz?: boolean;
   contest?: {
-    phase: "answer" | "confirm" | "private" | "vote" | "tie";
+    phase: "answer" | "confirm" | "private" | "vote" | "tie" | "assign";
+    waiting?: string[];
     seconds: number;
     remainingMs: number;
     voted: number;
@@ -72,7 +83,7 @@ export type Board = {
   letters?: { title?: string; artist?: string };
   gap?: Gap;
   guess?: string;
-  result?: "won" | "missed" | "redraw" | "ended";
+  result?: "won" | "missed" | "redraw" | "ended" | "void";
   awarded?: string;
   buzz?: string;
   out: string[];

@@ -27,13 +27,19 @@ export function GameForm({
   room,
   game,
   saved,
+  focusStarters = false,
 }: {
   room: Room;
   game: Game;
   saved: () => void;
+  focusStarters?: boolean;
 }) {
   const [teams, setTeams] = useState(game.teams);
-  const [rules, setRules] = useState<Rules>({ ...initialRules, ...game.rules });
+  const [rules, setRules] = useState<Rules>({
+    ...initialRules,
+    voting: true,
+    ...game.rules,
+  });
   const [djs, setDjs] = useState(game.djs ?? []);
   const [nextDj, setNextDj] = useState(room.overrideDj || "");
   const djNames = djs.map((d) => d.trim()).filter(Boolean);
@@ -59,7 +65,8 @@ export function GameForm({
   const requiredGuard =
     rules.style !== "classic" || rules.pass || rules.reveal !== "private";
   const toggle = (
-    key: "pass" | "guard" | "letters" | "redraw",
+    key:
+      "pass" | "guard" | "letters" | "redraw" | "shared" | "voting" | "paper",
     label: string,
     forced = false,
   ) => (
@@ -67,7 +74,7 @@ export function GameForm({
       type="button"
       className="zoneRow"
       role="switch"
-      aria-checked={forced || rules[key]}
+      aria-checked={forced || !!rules[key]}
       disabled={forced}
       onClick={() =>
         setRules({
@@ -91,6 +98,17 @@ export function GameForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focusStarters) return;
+    const frame = requestAnimationFrame(() => {
+      const input = list.current?.querySelector<HTMLInputElement>(
+        ".starterFields input:placeholder-shown[inputmode=numeric]",
+      );
+      input?.focus();
+      input?.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusStarters]);
   const names = teams.map((t) => t.trim()).filter(Boolean);
   const current = names.indexOf(room.team || "");
   const currentDj = restart ? -1 : djNames.indexOf(room.lastDj ?? "");
@@ -188,29 +206,59 @@ export function GameForm({
         </div>
         <small>
           {buzz
-            ? "Buzz first, say the answer aloud and tap the record to check privately. A correct claim opens a team vote. The host breaks ties."
+            ? "Buzz first, say the answer aloud and tap the record to check privately."
             : timeline
               ? "Lock a gap. The active team or host flips the record to score. Equal years fit on either side."
               : "Scan or draw songs and guess at your own pace."}
         </small>
-        {buzz && (
-          <label className="profileChoice turnChoice">
-            Answer time
-            <select
-              aria-label="Answer time"
-              value={rules.answerSeconds ?? 10}
-              onChange={(e) =>
-                setRules({ ...rules, answerSeconds: Number(e.target.value) })
-              }
-            >
-              <option value="5">5 seconds</option>
-              <option value="10">10 seconds</option>
-            </select>
+        {timeline && (
+          <>
+            {toggle("paper", "Paper timeline")}
             <small>
-              At zero the phone that buzzed confirms whether the answer was on
-              time.
+              {rules.paper
+                ? "Use physical timelines. Enter the bordering years, or ask the host to judge a paper turn."
+                : "Enter starter years below or deal them before the first song. Choose a gap to score. Song guesses are optional."}
             </small>
-          </label>
+          </>
+        )}
+        {buzz && (
+          <>
+            {toggle("shared", "One phone on the table")}
+            {rules.shared ? (
+              <small>
+                The scanning phone is the buzzer. After Correct, pick the
+                scoring team. A miss resumes the song immediately. Track who is
+                out at the table.
+              </small>
+            ) : (
+              <>
+                {toggle("voting", "Other teams vote")}
+                <small>
+                  {rules.voting
+                    ? "Each other team votes once. The host breaks ties."
+                    : "Trust the buzzer. Correct awards the point immediately."}{" "}
+                  Join at least two teams on separate phones.
+                </small>
+              </>
+            )}
+            <label className="profileChoice turnChoice">
+              Answer time
+              <select
+                aria-label="Answer time"
+                value={rules.answerSeconds ?? 10}
+                onChange={(e) =>
+                  setRules({ ...rules, answerSeconds: Number(e.target.value) })
+                }
+              >
+                <option value="5">5 seconds</option>
+                <option value="10">10 seconds</option>
+              </select>
+              <small>
+                At zero the phone that buzzed confirms whether the answer was on
+                time.
+              </small>
+            </label>
+          </>
         )}
         {!buzz && (
           <label className="profileChoice turnChoice">
@@ -296,7 +344,7 @@ export function GameForm({
             : guardedClassic
               ? "Each playing phone taps once to lock its answer. The active team’s tap pauses the song. The card stays hidden until everyone is ready."
               : requiredGuard
-                ? "The host finishes each turn or allows a redraw."
+                ? "The next scan unlocks when this turn ends."
                 : "Guarding blocks a second scan until the host ends the turn."}
         </small>
       </section>
@@ -387,7 +435,7 @@ export function GameForm({
                   <Trash2 size={17} />
                 </button>
               </div>
-              {timeline && (
+              {timeline && !rules.paper && (
                 <div className="starterFields">
                   <input
                     aria-label={"Starter year " + (i + 1)}
@@ -428,7 +476,7 @@ export function GameForm({
             <Plus size={18} /> Add team
           </button>
         )}
-        {timeline && (
+        {timeline && !rules.paper && (
           <small>
             Use the printed starter years or deal random starters in the room
             before the first turn.

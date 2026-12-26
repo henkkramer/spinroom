@@ -224,6 +224,11 @@ export function Settings({
   const [managing, setManaging] = useState(false);
   const [changingPin, setChangingPin] = useState(false);
   const [gameOpen, setGameOpen] = useState(false);
+  const [speaker, setSpeaker] = useState<{
+    name: string;
+    id: string;
+    round?: string;
+  }>();
   const saved = room.defaultProfile || "";
   const current = room.profile || "";
   const isDefault = current === saved;
@@ -280,6 +285,39 @@ export function Settings({
         />
       </Modal>
     );
+  if (room.host && speaker && room.id !== speaker.id)
+    return (
+      <Modal
+        heading={"Switch to " + speaker.name + "?"}
+        close={() => setSpeaker(undefined)}
+        focusInput={false}
+      >
+        <div className="stack">
+          <p>
+            Teams and scores stay in place. If a song is in progress, Spinroom
+            pauses its own track and the same turn gets a replacement. Guest
+            requests will close.
+          </p>
+          <ErrorNote text={error} />
+          <button className="primary" onClick={() => setSpeaker(undefined)}>
+            Cancel
+          </button>
+          <button
+            className="soft"
+            disabled={waiting}
+            onClick={() =>
+              send(
+                "zone",
+                { id: speaker.id, round: speaker.round, confirm: true },
+                true,
+              )
+            }
+          >
+            Switch speaker
+          </button>
+        </div>
+      </Modal>
+    );
   if (room.host && managing)
     return (
       <Mappings room={room} back={() => setManaging(false)} close={close} />
@@ -322,6 +360,44 @@ export function Settings({
         </form>
       ) : (
         <div className="stack">
+          {!room.onDevice && (
+            <div>
+              <h3>Roon zone</h3>
+              {!room.paired ? (
+                <p>
+                  Enable Spinroom under Settings → Extensions in Roon. Check the
+                  server address if it doesn’t appear.
+                </p>
+              ) : room.zones?.length ? (
+                room.zones.map((z) => (
+                  <button
+                    key={z.id}
+                    className="zoneRow"
+                    disabled={waiting}
+                    onClick={() =>
+                      room.round && room.id !== z.id
+                        ? setSpeaker({ ...z, round: room.round })
+                        : send("zone", { id: z.id })
+                    }
+                  >
+                    <Speaker size={18} />
+                    {z.name}
+                    {room.id === z.id ? (
+                      <Check size={18} />
+                    ) : (
+                      <ChevronRight size={18} />
+                    )}
+                  </button>
+                ))
+              ) : (
+                <p>No zones available. Check your outputs in Roon.</p>
+              )}
+              <small>
+                Changing zones keeps teams and scores, closes guest requests and
+                clears the request list.
+              </small>
+            </div>
+          )}
           {device && (room.canListen || room.onDevice) && (
             <section className="deviceChoice">
               {room.onDevice ? (
@@ -512,40 +588,6 @@ export function Settings({
               <ScanLine size={18} /> Guest scans
               <span className={"toggle " + (room.guestScans ? "on" : "")} />
             </button>
-          )}
-          {!room.onDevice && (
-            <div>
-              <h3>Roon zone</h3>
-              {!room.paired ? (
-                <p>
-                  Enable Spinroom under Settings → Extensions in Roon. Check the
-                  server address if it doesn’t appear.
-                </p>
-              ) : room.zones?.length ? (
-                room.zones.map((z) => (
-                  <button
-                    key={z.id}
-                    className="zoneRow"
-                    disabled={waiting}
-                    onClick={() => send("zone", { id: z.id })}
-                  >
-                    <Speaker size={18} />
-                    {z.name}
-                    {room.id === z.id ? (
-                      <Check size={18} />
-                    ) : (
-                      <ChevronRight size={18} />
-                    )}
-                  </button>
-                ))
-              ) : (
-                <p>No zones available. Check your outputs in Roon.</p>
-              )}
-              <small>
-                Changing zones closes guest requests and clears the request
-                list.
-              </small>
-            </div>
           )}
           {room.mode === "party" && (
             <>
