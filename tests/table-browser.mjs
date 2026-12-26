@@ -72,7 +72,11 @@ try {
     await page.getByLabel("Card link").fill("hitstergame.com/nl/" + card);
     await click(page, "Play link");
   };
-  await click(host, "Game settings");
+  const gameSettings = async () => {
+    await click(host, "Game menu");
+    await click(host, "Game settings");
+  };
+  await gameSettings();
   await click(host, "Timeline");
   await host.getByLabel("Reveal answers").selectOption("opponents");
   await host
@@ -177,7 +181,7 @@ try {
   await checkDj(gold, "Jo", "Kim");
   await checkDj(screen, "Jo", "Kim");
   await teamLabel(gold, "Up next", "Gold");
-  await click(host, "Game settings");
+  await gameSettings();
   await click(host, "Classic");
   await host.getByLabel("Reveal answers").selectOption("opponents");
   await host.getByText(/Start a new game and clear/).click();
@@ -228,7 +232,7 @@ try {
   await click(host, "End turn");
   await teamLabel(gold, "Up next", "Gold");
   assert(!(await gold.locator("body").innerText()).includes("Waterloo"));
-  await click(host, "Game settings");
+  await gameSettings();
   await click(host, "Buzzer");
   assert.equal(await host.getByLabel("Answer time").inputValue(), "10");
   await host.getByLabel("Answer time").selectOption("5");
@@ -240,6 +244,7 @@ try {
   await gold.getByRole("dialog").waitFor({ state: "detached" });
   await click(teammate, "Join Blue");
   await deal(host, "90002");
+  assert.equal(await blue.locator(".mast .modeLabel").innerText(), "Buzzer");
   await blue.locator('.meter[data-direction="clockwise"]').waitFor();
   await blue.waitForFunction(
     () =>
@@ -313,7 +318,7 @@ try {
   await click(gold, "Tap to check privately");
   await click(gold, "Incorrect");
   await text(teammate, "No point this turn");
-  await click(host, "Game settings");
+  await gameSettings();
   await click(host, "Timeline");
   await host.getByRole("switch", { name: "Pass one phone around" }).click();
   await host.getByText(/Start a new game and clear/).click();

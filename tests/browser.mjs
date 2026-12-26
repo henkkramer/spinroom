@@ -83,8 +83,31 @@ try {
   await host.locator(".hostLock .lucide-lock-keyhole-open").waitFor();
   await guest.locator(".hostLock .lucide-lock-keyhole").waitFor();
   assert.equal(await button(guest, "Check without playing").count(), 0);
+  for (const phone of [host, guest]) {
+    const header = phone.locator(".mast");
+    assert.equal(await header.locator(".modeLabel").innerText(), "Classic");
+    assert.equal(
+      await phone
+        .locator(".game .lucide-qr-code, .game .lucide-sliders-horizontal")
+        .count(),
+      0,
+    );
+    assert.equal(await phone.locator(".meta").isVisible(), false);
+  }
+  await guest.locator(".mast .modeLabel").tap();
+  await guest.getByRole("dialog", { name: "Game menu" }).waitFor();
+  assert.equal(await button(guest, "Invite guests").count(), 0);
+  assert.equal(await button(guest, "Game settings").count(), 0);
+  await button(guest, "Close").click();
+  await host.locator(".mast .modeLabel").tap();
+  await button(host, "Game settings").waitFor();
   await button(host, "Invite guests").click();
   await host.getByText("Join the game").waitFor();
+  await host.locator("dialog .qr svg").waitFor();
+  await button(host, "Close").click();
+  await button(host, "Host settings").click();
+  await button(host, "Invite guests").click();
+  await host.locator("dialog .qr svg").waitFor();
   await button(host, "Close").click();
   await button(host, "Host settings").click();
   await button(host, "Change PIN").click();

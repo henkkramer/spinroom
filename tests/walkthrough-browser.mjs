@@ -77,6 +77,8 @@ try {
   };
   await page.goto(url);
   await shown("Simulate scan");
+  const currentMode = page.locator(".mast .modeLabel");
+  assert.equal(await currentMode.innerText(), "Timeline");
   await shot("desktop");
   await tap("Simulate scan");
   await tap("Pause");
@@ -97,6 +99,7 @@ try {
   await shot("timeline");
   await tap("Sample sound");
   await tap("Classic");
+  assert.equal(await currentMode.innerText(), "Classic");
   await tap("Sleeve");
   await tap("Simulate scan");
   await page.getByLabel("Your guess").fill("My tune");
@@ -104,6 +107,7 @@ try {
   await tap("Tap to reveal");
   await shown("You guessed “My tune”");
   await tap("Buzzer");
+  assert.equal(await currentMode.innerText(), "Buzzer");
   await tap("Simulate scan");
   await shot("sleeve");
   await tap("Buzz!");

@@ -140,6 +140,7 @@ try {
     );
     sys.logs.length = 0;
     console.log("Listener ready", engine.name(), sys.device.live.codec);
+    await click("Game menu");
     await click("Game settings");
     const dialog = host.getByRole("dialog");
     await dialog.getByLabel("First listen").selectOption("5");

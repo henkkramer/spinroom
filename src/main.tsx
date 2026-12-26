@@ -518,7 +518,17 @@ function App() {
           <Request close={close} demo={room.demo} notify={notify} />
         )}
       {modal === "settings" && (
-        <Settings close={close} room={room} notify={notify} device={device} />
+        <Settings
+          close={close}
+          room={room}
+          notify={notify}
+          device={device}
+          invite={
+            canInvite && room.mode === "cards"
+              ? () => show("invite")
+              : undefined
+          }
+        />
       )}
       {modal === "invite" && canInvite && (
         <Modal

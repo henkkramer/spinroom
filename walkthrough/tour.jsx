@@ -4,11 +4,9 @@ import {
   ArrowUpRight,
   ArrowRight,
   AudioLines,
-  BellRing,
   Check,
   ChevronRight,
   Disc3,
-  ListMusic,
   RotateCcw,
   ScanLine,
   Volume2,
@@ -368,7 +366,10 @@ function Tour() {
               <div className="mast">
                 <div className="wordmark">
                   <Mark />
-                  Spinroom
+                  <span>
+                    Spinroom
+                    <span className="modeLabel">{modes[mode]}</span>
+                  </span>
                 </div>
                 <div className="turn">
                   <small>
@@ -387,10 +388,6 @@ function Tour() {
                 </div>
               </div>
               <div className="meta">
-                <span className="modeLabel">
-                  {buzz ? <BellRing /> : timeline ? <ListMusic /> : <Disc3 />}
-                  {modes[mode]}
-                </span>
                 <span className="miniScore">
                   {timeline
                     ? "Blue · " + (3 + Number(r.won)) + " cards"

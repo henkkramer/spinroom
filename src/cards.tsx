@@ -1,12 +1,9 @@
 import { useEffect, useState, useRef } from "react";
 import {
-  AudioLines,
-  BellRing,
   Camera,
   Check,
   ChevronDown,
   ChevronRight,
-  Disc3,
   Dices,
   ImagePlus,
   Link2,
@@ -253,6 +250,7 @@ export function Cards({
   const props = { room, send, pending };
   const buzz = rules.style === "buzz",
     timeline = rules.style === "timeline";
+  const modeName = buzz ? "Buzzer" : timeline ? "Timeline" : "Classic";
   const done = !!board.result;
   const replacing = board.result === "redraw";
   const handoff =
@@ -514,13 +512,21 @@ export function Cards({
                 <button
                   className="wordmark"
                   onClick={() => setModal("tools")}
-                  aria-label="Spinroom menu"
+                  aria-label="Game menu"
+                  aria-describedby="active-mode"
+                  aria-haspopup="dialog"
                 >
                   <Mark />
-                  Spinroom
+                  <span>
+                    Spinroom
+                    <span className="modeLabel" id="active-mode">
+                      {modeName}
+                      <ChevronDown />
+                    </span>
+                  </span>
                 </button>
               </h1>
-              {team ? (
+              {team && (
                 <button
                   className="turn"
                   aria-label={"Team menu, " + teamTitle + " " + team}
@@ -532,8 +538,6 @@ export function Cards({
                     <ChevronDown />
                   </strong>
                 </button>
-              ) : (
-                <span />
               )}
               <div className="speakerGroup">
                 <button
@@ -566,33 +570,7 @@ export function Cards({
               </div>
             </div>
             <div className="meta">
-              <button
-                className="modeLabel"
-                aria-label="Game menu"
-                onClick={() => setModal("tools")}
-              >
-                {buzz ? <BellRing /> : timeline ? <AudioLines /> : <Disc3 />}
-                {buzz ? "Buzzer" : timeline ? "Timeline" : "Classic"}
-                <ChevronDown />
-              </button>
-              {room.host && (
-                <button
-                  className="editGame"
-                  aria-label="Game settings"
-                  onClick={() => setModal("game")}
-                >
-                  <SlidersHorizontal />
-                </button>
-              )}
-              {room.host && (
-                <button
-                  className="editGame"
-                  aria-label="Invite guests"
-                  onClick={invite}
-                >
-                  <QrCode />
-                </button>
-              )}
+              {!board.winner && <DJLine dj={board.dj} next={board.nextDj} />}
               {ready ? (
                 <button className="miniScore" onClick={() => setModal("team")}>
                   <Users />
@@ -614,7 +592,6 @@ export function Cards({
                 </button>
               ) : null}
             </div>
-            {!board.winner && <DJLine dj={board.dj} next={board.nextDj} />}
             {active ? (
               <TurnFace {...props} key={room.round} />
             ) : (

@@ -46,7 +46,7 @@ docker compose exec -T player cat /state/host.json
 ```
 
 5. Open **Roon → Settings → Extensions** and enable **Spinroom**. Open your configured HTTPS address or [the local app](http://127.0.0.1:3220/). Choose **Host access**, enter the digits without quotes, select a zone and choose **Card player** or open playlist requests. Playback starts only through user actions. No zone is chosen automatically.
-6. Open the private HTTPS address on the host phone. Share the invitation QR with guests. On smaller screens the QR button is in the top bar. Anyone able to reach the app can request songs while guest requests are open. Keep it on your private network.
+6. Open the private HTTPS address on the host phone. Share the invitation QR with guests. In the card player, tap **Spinroom → Invite guests**. In the playlist, tap the QR button in the top bar. Anyone able to reach the app can request songs while guest requests are open. Keep it on your private network.
 
 For a scripted setup, use `npm run setup -- --defaults --host roon.example.net --origin https://music.example.net --cpus 0-1` with your own addresses. The optional switches `--port`, `--roon-port` and `--offline` let you override the ports or disable online card metadata. An HTTPS origin expects a separate proxy and trusted certificate. See [Wi-Fi and camera access](#wi-fi-and-camera-access).
 
@@ -62,11 +62,11 @@ The original eight-digit code works until you change it. Afterward `host.json` h
 
 The lock next to the playback device is green and open on a host phone and closed for guests. Tap it to open **Host settings**. Enter the host PIN if prompted. **Card player layout** switches every phone in the room between **Vinyl** (clock on the record) and **Sleeve** (clock beside the record). Vinyl is the default. Changing the layout keeps the current turn, guesses, scores and remaining time. A private listening session inherits the home choice and keeps its changes separate.
 
-The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. Tap the mode name or Spinroom wordmark for the game menu. The host can also use the sliders for **Game settings** and the QR button for invitations. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
+The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. The Spinroom button in the top left shows Classic, Timeline or Buzzer. Tap it to open the **Game menu**. Hosts can choose **Game settings** or **Invite guests** here or in **Host settings**. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
 
 ## Team turns and timed cards
 
-Open **Card player → Game settings** as the host. Add team names in turn order or leave the list empty for individual play. Choose a starting team if needed. The team on turn appears between Spinroom and the speaker. Tap it to see who is next. Opening the scanner shows who will get the next card. A successful new card advances the turn. An unresolved scan, duplicate camera frame, correction or extra listen keeps the turn. Turn off **Rotate turns** to choose the next team manually.
+In **Card player**, tap **Spinroom → Game settings** as the host. Add team names in turn order or leave the list empty for individual play. Choose a starting team if needed. The team on turn appears between Spinroom and the speaker. Tap it to see who is next. Opening the scanner shows who will get the next card. A successful new card advances the turn. An unresolved scan, duplicate camera frame, correction or extra listen keeps the turn. Turn off **Rotate turns** to choose the next team manually.
 
 The first listen defaults to **30 seconds**. Both listening intervals accept 5, 10, 15, 20, 30, 45 or 60 seconds and **Full song**. Extra time follows the initial interval unless you choose another length. A new initial interval applies to the next card. Home game settings are saved. A private listening session inherits those settings and keeps its changes separate.
 
@@ -158,7 +158,7 @@ Preserve the incoming Host header and allow streaming responses on `/api/events`
 
 **Card player** pauses playlist requests. Anyone who can reach the app can scan a printed card in this mode while **Guest scans** is on. This switch starts on and remembers the host’s choice across sessions.
 
-1. The host chooses **Card player** and taps the QR icon in the header to invite players. Guests can also open the same app URL on Wi-Fi. Only the host needs a code.
+1. The host chooses **Card player** and taps **Spinroom → Invite guests** to show the invitation QR code. Guests can also open the same app URL on Wi-Fi. Only the host needs a code.
 2. On any participating phone, tap **Scan a card**, allow camera access and center the printed QR. A photo and pasted card link also work. Images stay on the phone.
 3. A match immediately invokes Play Now in the selected zone and can replace the current music. Use a dedicated zone or queue and turn off Roon Radio if you want to avoid automatic follow-on music.
 4. In the default Classic game, tap the face-down record once to see the song and artist on that phone. Tap again to hide them. The next successful scan deals a new face-down card to every phone. Separate Roon remotes, TV displays and streamers may show the answer.

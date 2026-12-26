@@ -12,6 +12,7 @@ import {
   Lock,
   Music2,
   Plus,
+  QrCode,
   Link2,
   Pencil,
   Trash2,
@@ -198,11 +199,18 @@ export function ChangePin({
 
 type SettingsProps = {
   device?: ListeningDevice;
+  invite?: () => void;
   room: Room;
   close: () => void;
   notify: (s: string) => void;
 };
-export function Settings({ room, close, notify, device }: SettingsProps) {
+export function Settings({
+  room,
+  close,
+  notify,
+  device,
+  invite,
+}: SettingsProps) {
   const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [waiting, setWaiting] = useState(false);
@@ -388,6 +396,12 @@ export function Settings({ room, close, notify, device }: SettingsProps) {
                   ? room.game.teams.length + " teams"
                   : "Add teams"}
               </small>
+              <ChevronRight size={18} />
+            </button>
+          )}
+          {invite && (
+            <button type="button" className="zoneRow" onClick={invite}>
+              <QrCode size={18} /> Invite guests
               <ChevronRight size={18} />
             </button>
           )}

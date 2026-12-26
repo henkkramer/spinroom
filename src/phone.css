@@ -101,7 +101,7 @@
   padding-left: 4px;
   margin-inline: -4px;
 
-  grid-template-columns: 1.14fr minmax(0, 1fr) 1.14fr;
+  grid-template-columns: 1fr clamp(72px, 50cqw - 96px, 145px) 1fr;
   height: 62px;
   border-bottom: 1px solid var(--line);
   align-items: center;
@@ -110,16 +110,30 @@
   height: 100%;
 }
 .cardPage .mast .wordmark {
-  gap: 4px;
+  gap: 5px;
   justify-content: flex-start;
-  font: 800 clamp(16px, 5.25cqw, 21px)/1 var(--display);
+  font: 800 clamp(16px, 5cqw, 21px)/1 var(--display);
   letter-spacing: -0.06em;
+  text-align: left;
 }
-.cardPage .wordmark svg {
-  height: 24px;
-  width: 6.7cqw;
-  stroke-width: 4;
+.cardPage .wordmark > svg {
+  height: auto;
+  width: clamp(22px, 6.8cqw, 30px);
   color: #f65326;
+}
+.cardPage .wordmark .modeLabel {
+  gap: 3px;
+  margin-top: 2px;
+  color: #a63a15;
+  font:
+    730 clamp(12px, 3.2cqw, 14px)/1.1 "DM Sans Variable",
+    sans-serif;
+  letter-spacing: -0.01em;
+}
+.cardPage .modeLabel svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.5;
 }
 .cardPage .turn {
   flex-direction: column;
@@ -173,12 +187,19 @@
   display: flex;
   align-items: center;
 }
-.cardPage .meta,
 .cardPage .rowTitle {
   justify-content: space-between;
 }
 .cardPage .meta {
+  justify-content: center;
+  gap: 8px;
   height: 44px;
+}
+.cardPage .meta:empty {
+  display: none;
+}
+.cardPage .meta:empty + :is(.cover, .cardFace) {
+  margin-top: 10px;
 }
 .cardPage .meta button {
   height: 100%;
@@ -186,14 +207,16 @@
   font-size: 14px;
   letter-spacing: -0.02em;
 }
-.cardPage .modeLabel {
-  font-weight: 720;
-}
-.cardPage .modeLabel svg {
-  color: #bd431d;
-}
 .cardPage .miniScore {
   font-variant-numeric: tabular-nums;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.cardPage .djLine + .miniScore {
+  max-width: 45%;
+}
+.cardPage .miniScore svg:first-child {
+  color: #a63a15;
 }
 .cardPage .miniScore svg:last-child:not(:first-child) {
   color: #837f76;
@@ -1228,6 +1251,9 @@
   min-width: 0;
   height: 100%;
 }
+.cardPage .gameName + .speakerGroup {
+  grid-column: 2 / -1;
+}
 .cardPage .speakerGroup .hostLock {
   flex: none;
   width: 44px;
@@ -1247,6 +1273,7 @@
 }
 .cardPage .speakerGroup .output {
   font-size: clamp(11px, 3.3cqw, 14px);
+  letter-spacing: -0.02em;
 }
 .cardPage .output b,
 .cardPage .turn strong span,
@@ -1261,23 +1288,11 @@
   background: #a03c18;
   box-shadow: none;
 }
-.cardPage .meta {
-  justify-content: flex-start;
-}
-.cardPage .miniScore {
-  margin-left: auto;
-  max-width: 48%;
-}
-.cardPage .meta .editGame {
-  width: 39px;
-  color: #625f58;
-}
-.cardPage .meta .editGame svg {
-  width: 18px;
-}
 .cardPage .game .djLine {
-  padding: 7px 10px;
-  margin-bottom: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  margin-bottom: 0;
   font-size: 12px;
   gap: 4px;
 }
@@ -1384,15 +1399,20 @@
   .cardPage .hostLock:before {
     inset: 6px;
   }
-  .cardPage .meta .editGame {
-    width: 34px;
-  }
   .cardPage .meta button {
     font-size: 12px;
     gap: 4px;
   }
   .cardPage .turn strong {
     font-size: 14px;
+  }
+  .cardPage .game .djLine {
+    font-size: 11px;
+    padding-inline: 5px;
+    gap: 3px;
+  }
+  .cardPage .game .djLine span + span {
+    padding-left: 5px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

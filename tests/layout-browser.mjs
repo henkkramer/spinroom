@@ -81,7 +81,7 @@ try {
         document.querySelector(sel)?.getBoundingClientRect();
       const clipped = [
         ...game.querySelectorAll(
-          "button, .mast, .playRow, .hints, .answerField",
+          "button, .mast, .output b, .playRow, .hints, .answerField",
         ),
       ]
         .filter(
@@ -108,7 +108,12 @@ try {
           input.top > 0,
         menu:
           rect(".hostLock").right <= innerWidth &&
-          rect(".wordmark").right <= rect(".turn").left + 1,
+          rect(".wordmark").right <= rect(".turn").left + 1 &&
+          rect(".turn").right <= rect(".output").left + 1 &&
+          rect(".mast .modeLabel").top >= rect(".mast").top &&
+          rect(".mast .modeLabel").bottom <= rect(".mast").bottom &&
+          rect(".mast .modeLabel").right <= rect(".turn").left + 1 &&
+          game.querySelector(".mast .modeLabel").textContent === "Timeline",
         controls:
           typing ||
           (controls.length === 3 &&
@@ -120,6 +125,7 @@ try {
     await shot(page, name);
     results.push({ checks, name });
   };
+  await click(host, "Game menu");
   await click(host, "Game settings");
   await click(host, "Timeline");
   await host
