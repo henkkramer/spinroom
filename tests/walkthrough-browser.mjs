@@ -86,6 +86,7 @@ try {
   await tap("1982 – 1998");
   await tap("Tap to reveal");
   await shown("Electric Lines");
+  assert.equal(await page.locator(".cardFace .date").innerText(), "1993");
   await shown("Blue wins the card");
   await tap("Play another");
   await tap("Redraw 1 token");
@@ -106,6 +107,9 @@ try {
   await tap("Lock guess");
   await tap("Tap to reveal");
   await shown("You guessed “My tune”");
+  await shown("Electric Lines");
+  await shown("Paper Arcade");
+  assert.equal(await page.locator(".cardFace .date").count(), 0);
   await tap("Buzzer");
   assert.equal(await currentMode.innerText(), "Buzzer");
   await tap("Simulate scan");

@@ -124,7 +124,7 @@ function explain(r, mode) {
             gaps[[1, 0, 3][r.index]].toLowerCase() +
             ". Years on either end of a gap count too."
           : mode === "classic"
-            ? "Compare the song with your guess. In a guarded game every playing phone has to tap before the reveal."
+            ? "Compare the title and artist with your guess. With opponent peeks enabled, one flip by the active team reveals the song to everyone."
             : "In a full game a majority awards the point, and the host settles a tie.",
       ];
     default:

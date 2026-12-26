@@ -455,7 +455,7 @@ test("guarded Classic needs every playing phone exactly once and locks the tappe
   assert.equal(state(host).board.answer.title, "Bad Guy");
 });
 
-test("opponents choose when to peek, with no answer sent to the team or TV until all phones tap", async (t) => {
+test("Classic private peeks stay local until one active teammate flips for the room", async (t) => {
   const { send, state } = await setup(t, {
     style: "classic",
     reveal: "opponents",
@@ -467,20 +467,64 @@ test("opponents choose when to peek, with no answer sent to the team or TV until
   assert(!JSON.stringify(state(two)).includes("Waterloo"));
   await assert.rejects(send(host, "release"), { status: 409 });
   await assert.rejects(send(observer, "reveal"), { status: 403 });
-  assert.equal((await send(two, "reveal")).artist, "ABBA");
-  assert.equal((await send(two, "reveal")).year, 1974);
-  assert.equal(state(two).board.readiness.ready, 1);
-  assert.deepEqual(await send(one, "reveal"), { tapped: true });
-  await assert.rejects(send(one, "guess", { guess: "forbidden" }), {
+  await assert.rejects(send(host, "reveal"), { status: 403 });
+  const song = { title: "Waterloo", artist: "ABBA" };
+  assert.deepEqual(await send(two, "reveal"), song);
+  assert.deepEqual(await send(two, "reveal"), song);
+  assert.equal(state(two).board.readiness, undefined);
+  for (const phone of [host, observer, one, other, two]) {
+    assert.equal(state(phone).board.answer, undefined);
+    assert.equal(
+      state(phone).board.canFlipForAll,
+      [one, other].includes(phone),
+    );
+  }
+  assert(state(one).board.canAnswer);
+  assert(state(other).board.canAnswer);
+  assert.equal(state(host, true).board.answer, undefined);
+  assert.deepEqual(await send(other, "reveal"), { tapped: true });
+  for (const phone of [host, observer, one, other, two]) {
+    const board = state(phone).board;
+    assert.deepEqual(board.answer, song);
+    assert(board.released);
+    assert(!board.peek && !board.canAnswer && !board.canFlipForAll);
+  }
+  assert.deepEqual(state(host, true).board.answer, song);
+  await assert.rejects(send(one, "guess", { guess: "too late" }), {
     status: 403,
   });
-  await send(other, "guess", { guess: "Waterloo" });
-  assert(!JSON.stringify(state(two)).includes("Waterloo"));
-  assert.equal(state(other).board.answer, undefined);
-  assert.equal(state(host, true).board.answer, undefined);
-  await send(other, "reveal");
-  assert.equal(state(one).board.answer.title, "Waterloo");
-  assert.equal(state(host, true).board.answer.title, "Waterloo");
+  await assert.rejects(send(one, "letter", { field: "artist" }), {
+    status: 403,
+  });
+  await assert.rejects(send(one, "draw"), { status: 409 });
+  await send(host, "end-turn");
+  await send(two, "scan", { code: b });
+  assert(!state(one).board.answer && state(one).board.peek);
+  await send(two, "reveal");
+  assert.deepEqual(state(one).board.answer, {
+    title: "Bad Guy",
+    artist: "Billie Eilish",
+  });
+});
+
+test("an opposing host can only peek and a Classic random draw has no year", async (t) => {
+  const { send, state, join } = await setup(t, {
+    style: "classic",
+    reveal: "opponents",
+  });
+  await join(host, "B");
+  await send(one, "draw");
+  const song = await send(host, "reveal");
+  assert.deepEqual(Object.keys(song).sort(), ["artist", "title"]);
+  assert.equal(state().state, "playing");
+  assert(!state().board.released);
+  await assert.rejects(send(host, "release"), { status: 409 });
+  await send(one, "guess", { guess: "My guess" });
+  assert(state(one).board.canFlipForAll);
+  await send(one, "reveal");
+  assert.deepEqual(state(two).board.answer, song);
+  assert.deepEqual(state(host, true).board.answer, song);
+  assert.equal(state().state, "paused");
 });
 
 test("host-controlled Classic requires everyone's taps, including on random draws, and redraws reset readiness", async (t) => {
@@ -501,6 +545,8 @@ test("host-controlled Classic requires everyone's taps, including on random draw
   assert.equal(state().board.readiness.ready, 3);
   await send(host, "release");
   assert(state(one).board.answer.title);
+  assert.equal(state(one).board.answer.year, undefined);
+  assert.equal(state(host, true).board.answer.year, undefined);
 });
 
 test("Classic private flips without a guard still lock answers even after changing seats", async (t) => {
@@ -519,6 +565,11 @@ test("Classic private flips without a guard still lock answers even after changi
   });
   assert(state(other).board.canAnswer);
   assert.equal(state(other).board.answer, undefined);
+  await send(host, "draw");
+  assert.deepEqual(Object.keys(await send(two, "reveal")).sort(), [
+    "artist",
+    "title",
+  ]);
 });
 
 test("passing one phone needs only the scanner while a teamless game counts every game session", async (t) => {
@@ -904,9 +955,9 @@ test("The active team's first tap holds Classic while opponents peek silently", 
   assert.equal(pauses, 1);
   assert.equal(state().state, "paused");
   assert(!state().timer.running);
-  assert(!state(one).board.answer);
+  assert.equal(state(one).board.answer.title, "Waterloo");
   assert(!state(one).board.canAnswer);
-  assert.equal(state(one).board.readiness.ready, 2);
+  assert.equal(state(one).board.readiness, undefined);
   await send(one, "reveal");
   await send(other, "reveal");
   assert.equal(state(one).board.answer.title, "Waterloo");

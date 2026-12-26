@@ -365,7 +365,7 @@ export class Room extends EventEmitter {
     this.changed();
     return { ok: true };
   }
-  async playCard(code, track, expected, user, random = false) {
+  async playCard(code, track, expected, user) {
     const { outputKey } = this.player.status();
     const correction =
       this.card?.key === code.key && !expected && !this.card.turn.result;
@@ -396,7 +396,6 @@ export class Room extends EventEmitter {
       dj,
       initial: this.game.duration,
       key: code.key,
-      random,
       time: Date.now(),
       title: track.title,
       answer: expected?.title || track.title,

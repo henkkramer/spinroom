@@ -291,11 +291,13 @@ export function GameForm({
         )}
         {toggle("guard", "Guard the live card", requiredGuard)}
         <small>
-          {guardedClassic
-            ? "Each playing phone taps once to lock its answer. The active team’s tap pauses the song. The card stays hidden until everyone is ready."
-            : requiredGuard
-              ? "The host finishes each turn or allows a redraw."
-              : "Guarding blocks a second scan until the host ends the turn."}
+          {guardedClassic && rules.reveal === "opponents"
+            ? "One flip by the active team pauses the song, locks guesses and shows everyone the title and artist. The host ends the turn."
+            : guardedClassic
+              ? "Each playing phone taps once to lock its answer. The active team’s tap pauses the song. The card stays hidden until everyone is ready."
+              : requiredGuard
+                ? "The host finishes each turn or allows a redraw."
+                : "Guarding blocks a second scan until the host ends the turn."}
         </small>
       </section>
       <section>

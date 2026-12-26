@@ -88,7 +88,8 @@ export function TurnFace({ room, send, pending }: Props) {
     if (!buzz) {
       caption = action = "Hide song";
       flip = () => {
-        setCovered(true);
+        // Hiding a private peek must not cover the team's later reveal.
+        setCovered(!!b.answer);
         setLocal(undefined);
       };
     }
@@ -109,6 +110,9 @@ export function TurnFace({ room, send, pending }: Props) {
       action = caption;
       flip = () => void send("judge");
     }
+  } else if (b.canFlipForAll) {
+    caption = action = "Flip for everyone";
+    flip = () => void send("reveal");
   } else if (release) {
     caption = action = timeline
       ? "Flip to reveal & score"

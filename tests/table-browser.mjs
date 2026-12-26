@@ -191,47 +191,73 @@ try {
   await click(teammate, "Join Blue");
   await click(gold, "Join Gold");
   await gold.getByRole("dialog").waitFor({ state: "detached" });
+  const secondGold = await visit(390, "/?guest");
+  await click(secondGold, "Join Gold");
+  await secondGold.getByRole("dialog").waitFor({ state: "detached" });
   const copy = await blue.context().newPage();
   await copy.goto(url + "/?guest");
   await teamLabel(copy, "Your turn", "Blue");
   await deal(blue, "90001");
-  await text(blue, "0 of 3 ready");
-  assert.equal(await button(host, "Reveal together").count(), 0);
-  await click(gold, "Peek at answer");
-  await text(gold, "Waterloo");
-  await click(gold, "Hide song");
-  await click(gold, "Peek at answer");
-  await text(gold, "Waterloo");
-  await click(gold, "Hide song");
-  await text(blue, "1 of 3 ready");
+  await button(blue, "Flip for everyone").waitFor();
+  assert.equal(await button(host, "Flip for everyone").count(), 0);
+  assert.equal(await blue.getByText(/of \d+ ready/).count(), 0);
+  for (let i = 0; i < 2; i++) {
+    await click(gold, "Peek at answer");
+    await text(gold, "Waterloo");
+    assert.equal(await gold.locator(".cardFace .date").count(), 0);
+    await click(gold, "Hide song");
+  }
+  await button(host, "Pause").waitFor();
+  for (const phone of [blue, teammate, host, gold, secondGold, screen])
+    assert(!/Waterloo|ABBA/.test(await phone.locator("body").innerText()));
+  await shot(gold, "hidden-peek");
   await blue.getByPlaceholder("Title and artist").fill("unsubmitted draft");
   await blue.locator(".cardFace .vinylDisc").tap();
   await button(host, "Play").waitFor();
-  await text(copy, "2 of 3 ready");
-  await button(blue, "Waiting for everyone").waitFor();
-  assert.equal(await button(blue, "Lock answer").count(), 0);
-  assert.equal(await button(copy, "Lock answer").count(), 0);
-  await copy.close();
-  await blue.reload();
-  await text(blue, "2 of 3 ready");
-  assert.equal(await button(blue, "Lock answer").count(), 0);
-  for (const phone of [blue, teammate, host, gold, screen])
-    assert(!/Waterloo|ABBA/.test(await phone.locator("body").innerText()));
-  await shot(blue, "waiting-for-reveal");
-  await shot(gold, "hidden-peek");
-  await teammate.getByPlaceholder("Title and artist").fill("Last guess");
-  await click(teammate, "Lock answer");
-  await text(blue, "Last guess");
-  await click(teammate, "Reveal song");
-  await text(blue, "Waterloo");
-  await text(screen, "Waterloo");
-  assert(!(await gold.locator("body").innerText()).includes("Waterloo"));
-  await click(gold, "Peek at answer");
-  await text(gold, "Waterloo");
+  for (const phone of [blue, copy, teammate, host, gold, secondGold, screen]) {
+    await text(phone, "Waterloo");
+    await text(phone, "ABBA");
+    assert(!/1974|suggested/.test(await phone.locator("body").innerText()));
+    assert.equal(await button(phone, "Lock answer").count(), 0);
+  }
+  await shot(gold, "classic-shared");
   await click(gold, "Hide song");
+  assert(!(await gold.locator("body").innerText()).includes("Waterloo"));
+  await text(teammate, "Waterloo");
+  await click(gold, "Reveal song");
+  await text(gold, "Waterloo");
+  await blue.reload();
+  await text(blue, "Waterloo");
+  assert.equal(await button(blue, "Lock answer").count(), 0);
   await click(host, "End turn");
   await teamLabel(gold, "Up next", "Gold");
-  assert(!(await gold.locator("body").innerText()).includes("Waterloo"));
+
+  // Standard guarded Classic still waits for each playing phone exactly once.
+  await gameSettings();
+  await host.getByLabel("Reveal answers").selectOption("private");
+  await click(host, "Save game settings");
+  await deal(gold, "90002");
+  await text(blue, "0 of 4 ready");
+  await click(blue, "Reveal song");
+  await text(copy, "1 of 4 ready");
+  await button(blue, "Waiting for everyone").waitFor();
+  await copy.close();
+  await blue.reload();
+  await text(blue, "1 of 4 ready");
+  await click(teammate, "Reveal song");
+  await click(gold, "Reveal song");
+  await text(blue, "3 of 4 ready");
+  await shot(blue, "waiting-for-reveal");
+  assert(!(await screen.locator("body").innerText()).includes("Bad Guy"));
+  await secondGold.getByPlaceholder("Title and artist").fill("Last guess");
+  await click(secondGold, "Lock answer");
+  await text(gold, "Last guess");
+  await click(secondGold, "Reveal song");
+  await text(blue, "Bad Guy");
+  await text(screen, "Bad Guy");
+  assert.equal(await blue.locator(".cardFace .date").count(), 0);
+  await click(host, "End turn");
+  await secondGold.close();
   await gameSettings();
   await click(host, "Buzzer");
   assert.equal(await host.getByLabel("Answer time").inputValue(), "10");
@@ -392,7 +418,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     engine.name(),
-    "passed guarded readiness, refresh, duplicate tabs, private peeks, shared guess, token redraw, DJ rotation, timeline, TV, buzzer, handoff, random deal and year administration in demo",
+    "passed active-team reveal, guarded readiness, refresh, duplicate tabs, private peeks, shared guess, token redraw, DJ rotation, timeline, TV, buzzer, handoff, random deal and year administration in demo",
   );
 } catch (e) {
   console.error("page errors", errors);

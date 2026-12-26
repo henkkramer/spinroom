@@ -237,7 +237,7 @@ export function CardFace({
             {song.title}
           </strong>
           <span className="artist">{song.artist}</span>
-          {song.year && (
+          {song.year && room.game?.rules?.style !== "classic" && (
             <b className="date">
               {song.year}
               {!song.verified && <small> suggested</small>}

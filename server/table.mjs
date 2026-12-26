@@ -81,6 +81,9 @@ export class Table {
   get guardedClassic() {
     return this.rules.style === "classic" && this.rules.guard;
   }
+  get classicPeek() {
+    return this.rules.style === "classic" && this.rules.reveal === "opponents";
+  }
   get protected() {
     return (
       this.guardedClassic ||
@@ -280,7 +283,7 @@ export class Table {
         1,
       );
       const { track } = await room.match(expected, "cards");
-      if (track) return room.playCard(code, track, expected, user, true);
+      if (track) return room.playCard(code, track, expected, user);
     }
     check(
       false,
@@ -344,11 +347,32 @@ export class Table {
       )
     );
   }
+  canFlipForAll(user) {
+    return (
+      this.classicPeek &&
+      this.live &&
+      this.room.card.turn.voters.has(user) &&
+      this.onTurn(user)
+    );
+  }
   reveal(user) {
     const { card } = this.room;
     const turn = card.turn;
     const peek = this.opponent(user);
     check(this.live && !turn.discarding, "This turn is over.", 409);
+    if (this.classicPeek) {
+      // Private peeks never change the room. One on-turn tap locks all
+      // guesses before the pause request can publish a playback update.
+      if (peek) return this.answer();
+      check(this.canFlipForAll(user), "Wait for the active team to flip.", 403);
+      if (!turn.released) {
+        turn.tapped.add(user);
+        turn.released = true;
+        this.room.clock.pauseForFlip();
+        this.room.changed();
+      }
+      return { tapped: true };
+    }
     check(
       peek || (turn.voters ? turn.voters.has(user) : !this.protected),
       "Wait for the shared reveal.",
@@ -370,7 +394,7 @@ export class Table {
       this.room.changed();
     }
     if (turn.voters && !peek) return { tapped: true };
-    return this.answer(peek || card.random || this.rules.style === "timeline");
+    return this.answer(true);
   }
   view(user, screen = false) {
     const { room } = this;
@@ -473,9 +497,13 @@ export class Table {
           : "waiting"
         : undefined,
       tapped,
-      peek: (this.live || !!show) && this.opponent(user),
+      canFlipForAll: !turn?.released && this.canFlipForAll(user),
+      peek:
+        (this.live || !!show) &&
+        !(this.classicPeek && turn.released) &&
+        this.opponent(user),
       readiness:
-        this.live && turn.voters && !turn.released
+        this.live && turn.voters && !turn.released && !this.classicPeek
           ? { ready: turn.tapped.size, total: turn.voters.size, playing }
           : undefined,
       canDeal: this.canDeal(user),
@@ -513,7 +541,9 @@ export class Table {
   answer(includeYear = false) {
     const { card } = this.room;
     const date =
-      includeYear && (card.turn.scoredDate ?? this.room.library.date(card.key));
+      includeYear &&
+      this.rules.style !== "classic" &&
+      (card.turn.scoredDate ?? this.room.library.date(card.key));
     return {
       title: card.answer,
       artist: card.artist,

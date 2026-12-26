@@ -32,6 +32,7 @@ export type Gap = { before: number | null; after: number | null };
 export type Board = {
   needsTeam?: boolean;
   canRelease?: boolean;
+  canFlipForAll?: boolean;
   canBuzz?: boolean;
   contest?: {
     phase: "answer" | "confirm" | "private" | "vote" | "tie";
