@@ -148,13 +148,13 @@ try {
   await host.getByLabel("Card link").fill("hitstergame.com/nl/90002");
   await click(host, "Play link");
   await guest.locator(".answerField").waitFor();
-  await guest.getByPlaceholder("Title and artist").fill("Still here");
-  await guest.getByPlaceholder("Title and artist").blur();
+  await guest.getByPlaceholder("Optional team guess").fill("Still here");
+  await guest.getByPlaceholder("Optional team guess").blur();
   for (const name of ["vinyl", "sleeve"]) {
     if (name === "sleeve") await layout(name);
     await text(guest, "Full song");
     assert.equal(
-      await guest.getByPlaceholder("Title and artist").inputValue(),
+      await guest.getByPlaceholder("Optional team guess").inputValue(),
       "Still here",
     );
     for (const [w, h] of [
@@ -166,10 +166,10 @@ try {
     }
     await host.setViewportSize({ width: 375, height: 635 });
     await measure(host, name + "-host");
-    await guest.getByPlaceholder("Title and artist").focus();
+    await guest.getByPlaceholder("Optional team guess").focus();
     await guest.setViewportSize({ width: 375, height: 345 });
     await measure(guest, name + "-keyboard", true);
-    await guest.getByPlaceholder("Title and artist").blur();
+    await guest.getByPlaceholder("Optional team guess").blur();
     await guest.setViewportSize({ width: 393, height: 692 });
   }
   // Safari's transient visual viewport offset must never pull the game down on a swipe.
@@ -237,9 +237,10 @@ try {
   assert(lowered > raised + 12, "downward swipe must move the content down");
   if (session) await session.detach();
   await guest.setViewportSize({ width: 393, height: 692 });
-  await click(guest, "Paper timeline");
-  await guest.getByLabel("Earlier year").fill("1994");
-  await click(guest, "Lock gap");
+  assert.equal(await button(guest, "Paper timeline").count(), 0);
+  await click(guest, "Before 1994");
+  await click(guest, "Change gap");
+  await click(guest, "After 1994");
   await click(host, "Flip to reveal & score");
   await text(host, "Blue won the card");
   await text(guest, "Bad Guy");
@@ -261,7 +262,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     engine.name(),
-    "passed mobile layouts, shared settings, team changes, full song, keyboard, paper years and host flip",
+    "passed mobile layouts, shared settings, team changes, full song, keyboard, changed gap and host flip",
   );
 } catch (e) {
   console.error("page errors", errors);

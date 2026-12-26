@@ -88,10 +88,18 @@ export class Room extends EventEmitter {
   // independently for the home room and private listening sessions.
   connectPlayer(user) {
     this.players.set(user, (this.players.get(user) ?? 0) + 1);
+    const refresh = () => {
+      if (this.table?.buzzGame && !this.table.live)
+        queueMicrotask(() => this.changed());
+    };
+    if (this.players.get(user) === 1) refresh();
     return () => {
       const count = this.players.get(user);
       if (count > 1) this.players.set(user, count - 1);
-      else this.players.delete(user);
+      else {
+        this.players.delete(user);
+        refresh();
+      }
     };
   }
   get nextTeam() {
@@ -163,6 +171,43 @@ export class Room extends EventEmitter {
         : {}),
     };
   }
+  async leaveCard(body, zone = false) {
+    check(!this.scanning, "Wait for the scan to finish.", 409);
+    if (!this.card) return;
+    check(
+      body.round === this.card.round && body.confirm === true,
+      "Confirm this change for the current card.",
+      409,
+    );
+    if (!this.table.live) return;
+    const { turn } = this.card;
+    if (zone)
+      check(
+        !turn.contest && !turn.attempt,
+        "End the song from Game menu before changing speakers.",
+        409,
+      );
+    const clock = this.clock;
+    check(
+      !clock.pending && (!clock.current || clock.confirmed),
+      "Wait for playback to settle.",
+      409,
+    );
+    const status = this.player.status();
+    if (clock.matches(status) && status.state === "playing") {
+      await clock.pause();
+      check(
+        !clock.issue,
+        "Could not pause this card. Check playback before switching.",
+        409,
+      );
+    }
+    clock.close();
+    if (zone) {
+      turn.result = "redraw";
+      turn.released = false;
+    }
+  }
   reset() {
     this.revision++;
     this.slots.fill(undefined);
@@ -233,6 +278,11 @@ export class Room extends EventEmitter {
     this.changed();
   }
   allowCards(user) {
+    check(
+      !this.table.watchers.has(user),
+      "Choose a team or Help scan first.",
+      403,
+    );
     check(
       user.host ||
         (this.settings.mode === "cards" && this.settings.guestScans !== false),
@@ -518,8 +568,25 @@ export class Room extends EventEmitter {
     if (action === "library") return this.library.view(body);
     if (action === "match-start") return this.library.start(body);
     if (action === "match-pause") return this.library.pause();
-    if (action === "year-save") return this.library.saveYear(body);
-    if (action === "year-match") return this.library.matchYears(body);
+    if (action === "year-save") {
+      const result = this.library.saveYear(body);
+      const turn = this.card?.turn;
+      if (
+        !this.scanning &&
+        this.card?.key === body.key &&
+        !body.remove &&
+        this.table.canCorrect &&
+        body.year !== turn.scoredDate.year
+      )
+        this.table.correctYear(body.year);
+      this.changed();
+      return result;
+    }
+    if (action === "year-match") {
+      const result = this.library.matchYears(body);
+      this.changed();
+      return result;
+    }
     if (action === "reveal") {
       if (!this.table.protected) this.allowCards(user);
       check(
@@ -658,7 +725,7 @@ export class Room extends EventEmitter {
           check(this.card && this.clock, "Scan a card first.", 409);
           check(
             !this.card.turn.buzz &&
-              !this.card.turn.out.length &&
+              !this.card.turn.attempt &&
               !this.card.turn.result,
             "This turn is on hold or finished.",
             409,
@@ -759,14 +826,26 @@ export class Room extends EventEmitter {
             "That Roon zone is unavailable.",
           );
           if (body.id === this.settings.id) break;
+          if (this.settings.mode === "cards") await this.leaveCard(body, true);
           this.settings.id = body.id;
           this.open = false;
           this.requests = [];
+          // Switching speakers detaches the old transport, never the scoreboard.
+          this.revision++;
+          this.slots.fill(undefined);
+          this.clock?.close();
+          this.store.save("room", this.settings);
           this.player.selectZone(body.id);
-          this.reset();
+          this.changed();
           break;
         case "mode":
           check(["party", "cards"].includes(body.mode), "Unknown mode.");
+          if (this.settings.mode === body.mode) break;
+          if (body.mode === "party") {
+            await this.leaveCard(body);
+            // Never reopen a guest queue on a hidden recording.
+            if (this.card) this.open = false;
+          }
           this.settings.mode = body.mode;
           this.player.setQueueVisible?.(body.mode === "party");
           if (body.mode === "cards") this.cards.warm();

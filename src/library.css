@@ -961,3 +961,21 @@
     flex-basis: 100%;
   }
 }
+
+.syncDetails {
+  margin: 12px 0;
+  border-radius: 14px;
+  background: #ebeae3;
+}
+.syncDetails summary {
+  padding: 13px 15px;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+}
+.syncDetails .libProgress {
+  margin: 0;
+}
+.packPanel .packFilter {
+  margin-top: 16px;
+}

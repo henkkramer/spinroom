@@ -72,11 +72,13 @@ const play = (r) => ({
 const stop = (r) => ({ ...r, end: 0, left: timeLeft(r) });
 const finish = (r, won) => ({ ...r, phase: "done", end: 0, won });
 const next = (r) => (r.index + 1) % songs.length;
-function miss(r) {
+function miss(r, shared) {
+  if (shared && r.left) return play({ ...r, firstOut: true });
   if (r.firstOut || !r.left) return finish(r, false);
   return play({ ...r, team: "Gold", firstOut: true });
 }
-function explain(r, mode) {
+function explain(r, mode, setup) {
+  const shared = setup === "shared";
   const song = songs[r.index];
   switch (r.phase) {
     case "ready":
@@ -101,8 +103,14 @@ function explain(r, mode) {
       return [
         "04",
         "Check your answer",
-        "Only your team sees this screen. A correct claim goes to the other team for a vote.",
+        shared
+          ? "After Correct, choose which team gets the point. Keep the screen private until then."
+          : setup === "trust"
+            ? "Correct scores immediately. Incorrect lets the other team try."
+            : "Only your team sees this screen. A correct claim goes to the other team for a vote.",
       ];
+    case "assign":
+      return ["05", "Award the point", "Tap the team that answered correctly."];
     case "vote":
       return [
         "05",
@@ -125,16 +133,20 @@ function explain(r, mode) {
             ". Years on either end of a gap count too."
           : mode === "classic"
             ? "Compare the title and artist with your guess. With opponent peeks enabled, one flip by the active team reveals the song to everyone."
-            : "In a full game a majority awards the point, and the host settles a tie.",
+            : setup === "vote"
+              ? "With voting on, a majority awards the point and the host settles a tie."
+              : "With trust enabled, the buzzing player judges the answer.",
       ];
     default:
       if (mode === "buzz")
         return [
           "02",
-          r.firstOut ? "Gold’s turn to buzz" : "Be first to buzz",
-          r.firstOut
-            ? "Blue is out for this song. You’re playing as Gold now."
-            : "Tap Buzz! to stop the music. You’ll get five seconds to answer out loud.",
+          r.firstOut && !shared ? "Gold’s turn to buzz" : "Be first to buzz",
+          shared
+            ? "Put the phone in the middle. Tap first and say your answer. Keep track of misses at the table."
+            : r.firstOut
+              ? "Blue is out for this song. You’re playing as Gold now."
+              : "Tap Buzz! to stop the music. You’ll get five seconds to answer out loud.",
         ];
       if (mode === "timeline")
         return r.gap === null
@@ -148,7 +160,7 @@ function explain(r, mode) {
           : [
               "03",
               "Flip the record",
-              "Your choice is locked. Tap the record to reveal the year and score the card.",
+              "Change your gap if needed, then tap the record to reveal the year and score the card.",
             ];
       return [
         "02",
@@ -163,7 +175,9 @@ function Tour() {
   const [layout, setLayout] = useState("vinyl");
   const [sound, setSound] = useState(true);
   const [r, setRound] = useState(initial);
-  const [step, title, copy] = explain(r, mode);
+  const [setup, setSetup] = useState("vote");
+  const shared = mode === "buzz" && setup === "shared";
+  const [step, title, copy] = explain(r, mode, setup);
   const ready = r.phase === "ready",
     done = r.phase === "done";
   const buzz = mode === "buzz",
@@ -173,7 +187,7 @@ function Tour() {
   const left = listening ? timeLeft(r) : r.left;
   const canFlip = listening && !buzz && (!timeline || r.gap !== null);
   const privateCheck = r.phase === "answer";
-  const revealed = done || ["private", "vote"].includes(r.phase);
+  const revealed = done || ["private", "vote", "assign"].includes(r.phase);
   const answering = buzz && !listening && !ready && !done;
   const expired = listening && left === 0;
   const song = songs[r.index];
@@ -193,11 +207,20 @@ function Tour() {
     active: !ready && !done,
     state: playing ? "playing" : "paused",
     layout,
-    game: { rules: { style: mode, answerSeconds: 5 } },
+    game: {
+      rules: {
+        style: mode,
+        answerSeconds: 5,
+        shared,
+        voting: setup === "vote",
+      },
+    },
     board: {
       mine: r.team,
+      scores: [{ team: "Blue" }, { team: "Gold" }],
+      attempt: Number(r.firstOut),
       canRedraw: listening && !r.firstOut,
-      out: r.firstOut ? ["Blue"] : [],
+      out: !shared && r.firstOut ? ["Blue"] : [],
       canBuzz: playing,
       buzz: answering ? r.team : null,
       contest: answering
@@ -254,9 +277,19 @@ function Tour() {
     if (action === "buzz" && playing && timeLeft(r) > 0)
       setRound({ ...stop(r), phase: "answer", end: performance.now() + 5000 });
     if (action === "timely")
-      setRound(body.onTime ? { ...r, phase: "private" } : miss(r));
+      setRound(body.onTime ? { ...r, phase: "private" } : miss(r, shared));
     if (action === "verdict")
-      setRound(body.correct ? { ...r, phase: "vote" } : miss(r));
+      setRound(
+        !body.correct
+          ? miss(r, shared)
+          : shared
+            ? { ...r, phase: "assign" }
+            : setup === "trust"
+              ? finish(r, true)
+              : { ...r, phase: "vote" },
+      );
+    if (action === "assign-buzz")
+      setRound(finish({ ...r, team: body.team }, true));
     if (action === "vote") setRound(finish(r, body.correct));
   }
   function flip() {
@@ -329,6 +362,22 @@ function Tour() {
               </button>
             ))}
           </div>
+          {buzz && (
+            <label className="tourBuzz">
+              Buzzer setup
+              <select
+                value={setup}
+                onChange={(event) => {
+                  setSetup(event.target.value);
+                  setRound(initial());
+                }}
+              >
+                <option value="vote">Team vote</option>
+                <option value="trust">Trust the buzzer</option>
+                <option value="shared">One phone</option>
+              </select>
+            </label>
+          )}
           <div className="instruction" aria-live="polite">
             <span>{step}</span>
             <div>
@@ -373,14 +422,20 @@ function Tour() {
                 </div>
                 <div className="turn">
                   <small>
-                    {r.phase === "vote" ? "Voting as" : "Your team"}
+                    {shared
+                      ? "One phone"
+                      : r.phase === "vote"
+                        ? "Voting as"
+                        : "Your team"}
                   </small>
                   <strong>
-                    {r.phase === "vote"
-                      ? r.team === "Blue"
-                        ? "Gold"
-                        : "Blue"
-                      : r.team}
+                    {shared
+                      ? "Table"
+                      : r.phase === "vote"
+                        ? r.team === "Blue"
+                          ? "Gold"
+                          : "Blue"
+                        : r.team}
                   </strong>
                 </div>
                 <div className="output">
@@ -473,7 +528,13 @@ function Tour() {
                     </>
                   ) : (
                     <div className="tourLocked">
-                      <Check /> {gaps[r.gap]} · Tap the record
+                      <Check /> {gaps[r.gap]}{" "}
+                      <button
+                        className="textBtn"
+                        onClick={() => setRound({ ...r, gap: null })}
+                      >
+                        Change gap
+                      </button>
                     </div>
                   )
                 ) : r.guess ? (

@@ -741,8 +741,10 @@ function YearPanel({
             </small>
           ) : (
             <small>
-              Use Packs → Sync to Roon to look up missing release dates. A
-              reissue may have a later year than the printed card.
+              Changing the last scored card’s year before the next deal also
+              rechecks its placement once. Use Packs → Sync to Roon to look up
+              missing release dates. A reissue may have a later year than the
+              printed card.
             </small>
           )}
         </div>
@@ -845,6 +847,11 @@ export function CardLibraryPage({ room }: { room: Room }) {
   const [packs, setPacks] = useState(
     new URLSearchParams(location.search).has("packs"),
   );
+  // Keep the draft and filters mounted while comparing recordings and years.
+  const [visitedPacks, setVisitedPacks] = useState(packs);
+  useEffect(() => {
+    if (packs) setVisitedPacks(true);
+  }, [packs]);
   const [changingPin, setChangingPin] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [deck, setDeck] = useState("");
@@ -1102,8 +1109,8 @@ export function CardLibraryPage({ room }: { room: Room }) {
             Card years
           </button>
         </div>
-        {packs ? (
-          <>
+        {(packs || visitedPacks) && (
+          <div hidden={!packs}>
             <ErrorNote text={error} />
             <PackPanel
               rows={snapshot?.rows || []}
@@ -1113,8 +1120,9 @@ export function CardLibraryPage({ room }: { room: Room }) {
                 reload((n) => n + 1);
               }}
             />
-          </>
-        ) : snapshot && !snapshot.decks.length ? (
+          </div>
+        )}
+        {packs ? null : snapshot && !snapshot.decks.length ? (
           <section className="packEmpty">
             <h2>Which packs do you own?</h2>
             <p>Select packs to find songs and years in your library.</p>

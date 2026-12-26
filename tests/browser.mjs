@@ -301,10 +301,13 @@ try {
   await host.getByText("Waterloo", { exact: true }).waitFor();
   await button(host, "Game menu").click();
   await button(host, "Guest playlist").click();
-  await guest.getByText("Waterloo", { exact: true }).waitFor();
-  await button(host, "Host settings").click();
-  await host.getByRole("switch").click();
+  await button(host, "Keep playing").click();
+  await button(host, "Game menu").click();
+  await button(host, "Guest playlist").click();
+  await button(host, "End game and open playlist").click();
   await guest.getByText("Welcome in").waitFor();
+  assert(!(await guest.locator("body").innerText()).includes("Waterloo"));
+  await button(host, "Host settings").click();
   await host.getByText("Switch to guest view").click();
   await button(host, "Host access").click();
   await host.getByLabel("Host PIN").fill("12345678");

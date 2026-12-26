@@ -27,20 +27,28 @@ export function Scores({
               ? board.winner + " wins!"
               : "First to " + rules.target}
           </h2>
-          {!room.round && timeline && room.host && (
-            <button
-              className="soft"
-              disabled={pending || room.busy}
-              onClick={() => send("deal-starters")}
-            >
-              <Dices size={16} />
-              Deal random starters
-            </button>
-          )}
+          {!room.round &&
+            timeline &&
+            !rules.paper &&
+            !board.missingStarters?.length &&
+            room.host && (
+              <button
+                className="soft"
+                disabled={
+                  pending ||
+                  room.busy ||
+                  (board.readyCards ?? 0) <= board.scores.length
+                }
+                onClick={() => send("deal-starters")}
+              >
+                <Dices size={16} />
+                Deal random starters
+              </button>
+            )}
         </div>
       )}
       <div className="scoreGrid">
-        {board.scores.map((s) => (
+        {board.scores.map((s, i) => (
           <article
             key={s.team}
             className={
@@ -52,7 +60,10 @@ export function Scores({
             }
           >
             <div className="scoreLine">
-              <strong>{s.team}</strong>
+              <strong>
+                {s.team.length > 8 ? "#" + (i + 1) + " " : ""}
+                {s.team}
+              </strong>
               {rules.style !== "classic" && (
                 <b>
                   {s.count} <small>/ {rules.target}</small>
