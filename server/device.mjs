@@ -25,10 +25,10 @@ function deviceView(source, valid, reset) {
   });
   view.ensureReady = () =>
     check(valid(), "Device playback ended. Reconnect on the host.", 409);
-  view.select = async (track, kind, immediate) => {
+  view.select = async (track, kind, immediate, beforePlay) => {
     view.ensureReady();
     if (kind === "now") reset();
-    return Roon.prototype.select.call(view, track, kind, immediate);
+    return Roon.prototype.select.call(view, track, kind, immediate, beforePlay);
   };
   view.control = async (action) => {
     view.ensureReady();
@@ -402,6 +402,7 @@ export class DeviceAudio {
     this.source.off("change", live.changed);
     this.home.deviceRoom = null;
     if (live.room) {
+      live.room.audition.clear();
       live.room.clock?.close();
       live.room.revision++;
       live.view.generation++;

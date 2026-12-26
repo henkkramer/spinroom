@@ -449,8 +449,7 @@ export function Cards({
             !done &&
             !timeline &&
             !buzz &&
-            rules.guard &&
-            !board.released && (
+            !(rules.guard && board.released) && (
               <button className="soft" onClick={turnAction("end-turn")}>
                 End turn
               </button>

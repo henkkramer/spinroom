@@ -20,6 +20,7 @@ import {
 import { api, message, type Room, type Track, type Result } from "./api";
 import { Modal, ErrorNote, ChangePin } from "./dialogs";
 import { Mark } from "./art";
+import { Auditions, AuditionBar, Listen } from "./audition";
 import { PackPanel } from "./packs";
 import "./library.css";
 
@@ -107,6 +108,15 @@ function Credits({ track }: { track: Recording }) {
     </details>
   );
 }
+function playChoice(card: Card, option?: Choice) {
+  return {
+    key: card.key,
+    version: card.version,
+    index: option?.index,
+    token: option?.token,
+    keep: !option,
+  };
+}
 function MatchRow({
   card,
   showAll,
@@ -161,18 +171,26 @@ function MatchRow({
                 key={i}
                 className={"libOption" + (index === i ? " selected" : "")}
               >
-                <label>
-                  <input
-                    type="radio"
-                    name={card.key}
-                    value={i}
-                    aria-label={`Suggestion ${i + 1}, ${song.title}, ${song.artist === song.credits ? "Artist unconfirmed" : song.artist}`}
-                    checked={index === i}
+                <div className="withSample">
+                  <label>
+                    <input
+                      type="radio"
+                      name={card.key}
+                      value={i}
+                      aria-label={`Suggestion ${i + 1}, ${song.title}, ${song.artist === song.credits ? "Artist unconfirmed" : song.artist}`}
+                      checked={index === i}
+                      disabled={pending}
+                      onChange={() => select(i)}
+                    />
+                    <Song track={song} />
+                  </label>
+                  <Listen
+                    label={name + " suggestion " + (i + 1)}
+                    choice={playChoice(card, { ...song, index: i })}
+                    track={song}
                     disabled={pending}
-                    onChange={() => select(i)}
                   />
-                  <Song track={song} />
-                </label>
+                </div>
                 {comparing && song.credits && (
                   <small className="libCreditLine">{song.credits}</small>
                 )}
@@ -181,16 +199,31 @@ function MatchRow({
           </div>
         ) : (
           <>
-            <Song
-              track={selected || card.target}
-              empty={
-                card.status === "unchecked"
-                  ? "Not checked"
-                  : card.status === "missing"
-                    ? "No close result"
-                    : "Search manually"
-              }
-            />
+            <div className="withSample">
+              <Song
+                track={selected || card.target}
+                empty={
+                  card.status === "unchecked"
+                    ? "Not checked"
+                    : card.status === "missing"
+                      ? "No close result"
+                      : "Search manually"
+                }
+              />
+              {(selected || card.target) && (
+                <Listen
+                  label={
+                    name + (selected ? " suggestion " + (index + 1) : " match")
+                  }
+                  choice={playChoice(
+                    card,
+                    selected ? { ...selected, index } : undefined,
+                  )}
+                  track={selected || card.target!}
+                  disabled={pending}
+                />
+              )}
+            </div>
             {selected && <Credits track={selected} />}
           </>
         )}
@@ -294,26 +327,38 @@ function Review({
     setRemoving(false);
     setError("");
   };
-  function candidate(c: Choice, reason?: string) {
+  function candidate(c: Choice, reason?: string, number = 0) {
     const active =
       c.index !== undefined
         ? choice?.index === c.index
         : choice?.token === c.token;
     return (
       <div key={c.token ?? c.index}>
-        <button
-          type="button"
-          className="libCandidate"
-          disabled={!!busy}
-          aria-pressed={active}
-          onClick={() => select(c)}
-        >
-          <span>
-            <Song track={c} />
-            {reason && <small>{reason}</small>}
-          </span>
-          {active ? <CircleCheck size={18} /> : <ChevronRight size={18} />}
-        </button>
+        <div className="withSample">
+          <button
+            type="button"
+            className="libCandidate"
+            disabled={!!busy}
+            aria-pressed={active}
+            onClick={() => select(c)}
+          >
+            <span>
+              <Song track={c} />
+              {reason && <small>{reason}</small>}
+            </span>
+            {active ? <CircleCheck size={18} /> : <ChevronRight size={18} />}
+          </button>
+          <Listen
+            label={
+              c.token
+                ? "search result " + (number + 1)
+                : "suggestion " + (c.index! + 1)
+            }
+            choice={playChoice(card, c)}
+            track={c}
+            disabled={!!busy}
+          />
+        </div>
         <Credits track={c} />
       </div>
     );
@@ -368,6 +413,7 @@ function Review({
       focusInput={card.status === "review"}
     >
       <div className="libReview">
+        <AuditionBar />
         <div className="libSource">
           <small>Printed card</small>
           <Song track={card.source} empty="No track details yet" />
@@ -375,7 +421,15 @@ function Review({
         {card.target && card.status !== "review" && (
           <div className="libCurrent">
             <small>Current Roon match</small>
-            <Song track={card.target} />
+            <div className="withSample">
+              <Song track={card.target} />
+              <Listen
+                label="current match"
+                choice={playChoice(card)}
+                track={card.target}
+                disabled={!!busy}
+              />
+            </div>
             {card.target.credits && card.reason && (
               <small className="libReason">{card.reason}</small>
             )}
@@ -433,7 +487,7 @@ function Review({
         {results?.length === 0 && (
           <p>No recordings found. Try fewer words or just the title.</p>
         )}
-        {results?.map((t) => candidate(t))}
+        {results?.map((t, i) => candidate(t, undefined, i))}
         {card.suggestions.length > 0 && !results && busy !== "search" && (
           <div>
             <h3>Closest results</h3>
@@ -476,7 +530,7 @@ function Review({
           </div>
         ) : (
           <small>
-            Choose a recording to review and save it without playing.
+            Play any recording to listen. Select its title to edit and save.
           </small>
         )}
         {card.status === "manual" &&
@@ -840,12 +894,26 @@ function YearPanel({
   );
 }
 
-export function CardLibraryPage({ room }: { room: Room }) {
+type LibraryProps = { room: Room; back?: () => void };
+export function CardLibraryPage(props: LibraryProps) {
+  return (
+    <Auditions room={props.room}>
+      <LibraryContent {...props} />
+    </Auditions>
+  );
+}
+function LibraryContent({ room, back }: LibraryProps) {
+  function returnToRoom(e: React.MouseEvent<HTMLAnchorElement>) {
+    if (back) {
+      e.preventDefault();
+      back();
+    }
+  }
   const [years, setYears] = useState(
-    new URLSearchParams(location.search).has("years"),
+    !room.onDevice && new URLSearchParams(location.search).has("years"),
   );
   const [packs, setPacks] = useState(
-    new URLSearchParams(location.search).has("packs"),
+    !room.onDevice && new URLSearchParams(location.search).has("packs"),
   );
   // Keep the draft and filters mounted while comparing recordings and years.
   const [visitedPacks, setVisitedPacks] = useState(packs);
@@ -1014,7 +1082,7 @@ export function CardLibraryPage({ room }: { room: Room }) {
   return (
     <div className="libraryPage">
       <div className="libBar">
-        <a className="brand" href="/">
+        <a className="brand" href="/" onClick={returnToRoom}>
           <Mark /> Spinroom
         </a>
         <span className="libDivider" />
@@ -1027,7 +1095,7 @@ export function CardLibraryPage({ room }: { room: Room }) {
         >
           <KeyRound size={18} /> <span>Change PIN</span>
         </button>
-        <a className="soft" href="/">
+        <a className="soft" href="/" onClick={returnToRoom}>
           <ArrowLeft size={17} />
           Back to room
         </a>
@@ -1070,45 +1138,52 @@ export function CardLibraryPage({ room }: { room: Room }) {
             </label>
           )}
         </div>
-        <div className="styleChoices libraryMode">
-          <button
-            aria-pressed={packs}
-            onClick={() => {
-              setPacks(true);
-              window.history.replaceState(
-                null,
-                "",
-                "/?admin=1&panel=matches&packs=1",
-              );
-            }}
-          >
-            Packs
-          </button>
-          <button
-            aria-pressed={!packs && !years}
-            onClick={() => {
-              setPacks(false);
-              setYears(false);
-              window.history.replaceState(null, "", "/?admin=1&panel=matches");
-            }}
-          >
-            Recordings
-          </button>
-          <button
-            aria-pressed={!packs && years}
-            onClick={() => {
-              setPacks(false);
-              setYears(true);
-              window.history.replaceState(
-                null,
-                "",
-                "/?admin=1&panel=matches&years=1",
-              );
-            }}
-          >
-            Card years
-          </button>
-        </div>
+        {!room.onDevice && (
+          <div className="styleChoices libraryMode">
+            <button
+              aria-pressed={packs}
+              onClick={() => {
+                setPacks(true);
+                window.history.replaceState(
+                  null,
+                  "",
+                  "/?admin=1&panel=matches&packs=1",
+                );
+              }}
+            >
+              Packs
+            </button>
+            <button
+              aria-pressed={!packs && !years}
+              onClick={() => {
+                setPacks(false);
+                setYears(false);
+                window.history.replaceState(
+                  null,
+                  "",
+                  "/?admin=1&panel=matches",
+                );
+              }}
+            >
+              Recordings
+            </button>
+            <button
+              aria-pressed={!packs && years}
+              onClick={() => {
+                setPacks(false);
+                setYears(true);
+                window.history.replaceState(
+                  null,
+                  "",
+                  "/?admin=1&panel=matches&years=1",
+                );
+              }}
+            >
+              Card years
+            </button>
+          </div>
+        )}
+        {((!years && !packs) || room.audition) && <AuditionBar />}
         {(packs || visitedPacks) && (
           <div hidden={!packs}>
             <ErrorNote text={error} />
@@ -1126,9 +1201,13 @@ export function CardLibraryPage({ room }: { room: Room }) {
           <section className="packEmpty">
             <h2>Which packs do you own?</h2>
             <p>Select packs to find songs and years in your library.</p>
-            <button className="primary" onClick={() => setPacks(true)}>
-              Choose packs
-            </button>
+            {room.onDevice ? (
+              <p>Choose packs in the home room.</p>
+            ) : (
+              <button className="primary" onClick={() => setPacks(true)}>
+                Choose packs
+              </button>
+            )}
           </section>
         ) : years ? (
           <>
@@ -1181,43 +1260,45 @@ export function CardLibraryPage({ room }: { room: Room }) {
                           : "Checks run while Roon is idle. Saved choices stay in place."}
                     </small>
                   </div>
-                  <div className="libRun">
-                    {!job?.running && (
-                      <select
-                        aria-label="Which cards to match"
-                        value={scope}
-                        onChange={(e) => setScope(e.target.value)}
-                      >
-                        <option value="remaining">
-                          Unchecked &amp; failed
-                        </option>
-                        <option value="retry">All unresolved</option>
-                        <option value="all">
-                          Recheck automatic matches too
-                        </option>
-                      </select>
-                    )}
-                    <button
-                      className="primary"
-                      disabled={busy || (!job?.running && !eligible)}
-                      onClick={run}
-                    >
-                      {job?.running ? (
-                        <Pause size={17} />
-                      ) : (
-                        <Sparkles size={17} />
+                  {!room.onDevice && (
+                    <div className="libRun">
+                      {!job?.running && (
+                        <select
+                          aria-label="Which cards to match"
+                          value={scope}
+                          onChange={(e) => setScope(e.target.value)}
+                        >
+                          <option value="remaining">
+                            Unchecked &amp; failed
+                          </option>
+                          <option value="retry">All unresolved</option>
+                          <option value="all">
+                            Recheck automatic matches too
+                          </option>
+                        </select>
                       )}
-                      {job?.running
-                        ? "Pause matching"
-                        : job?.paused &&
-                            job.deck === deck &&
-                            job.scope === scope
-                          ? "Resume matching"
-                          : deck
-                            ? "Match edition"
-                            : "Match all cards"}
-                    </button>
-                  </div>
+                      <button
+                        className="primary"
+                        disabled={busy || (!job?.running && !eligible)}
+                        onClick={run}
+                      >
+                        {job?.running ? (
+                          <Pause size={17} />
+                        ) : (
+                          <Sparkles size={17} />
+                        )}
+                        {job?.running
+                          ? "Pause matching"
+                          : job?.paused &&
+                              job.deck === deck &&
+                              job.scope === scope
+                            ? "Resume matching"
+                            : deck
+                              ? "Match edition"
+                              : "Match all cards"}
+                      </button>
+                    </div>
+                  )}
                 </section>
               </>
             )}

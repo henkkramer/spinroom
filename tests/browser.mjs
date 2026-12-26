@@ -269,6 +269,14 @@ try {
   await button(host, "Host settings").click();
   await host.getByRole("button", { name: /^Card mappings 2/ }).click();
   await host.locator(".mapping").filter({ hasText: "Waterloo" }).waitFor();
+  assert(
+    await host
+      .locator("dialog .mapping")
+      .first()
+      .locator("..")
+      .locator(".sampleButton")
+      .isDisabled(),
+  );
   await capture(host, "mappings");
   await host.getByLabel("Filter card mappings").fill("09000");
   assert.equal(await host.locator(".mapping").count(), 1);
@@ -343,6 +351,19 @@ try {
   const override = button(host, "Override DEMO 90003");
   assert.equal(await choices.getByRole("radio").count(), 2);
   assert(await choices.getByRole("radio").first().isChecked());
+  host.on("dialog", async (dialog) => {
+    assert.match(dialog.message(), /Replace the music playing on/);
+    await dialog.accept();
+  });
+  await button(host, "Play DEMO 90003 suggestion 2").click();
+  await button(host, "Pause DEMO 90003 suggestion 2").waitFor();
+  assert(await choices.getByRole("radio").first().isChecked());
+  assert.equal(saves.length, 0);
+  await button(host, "Pause recording").click();
+  await button(host, "Resume recording").waitFor();
+  await button(host, "Play DEMO 90003 suggestion 1").click();
+  await button(host, "Pause DEMO 90003 suggestion 1").waitFor();
+  assert.equal(saves.length, 0);
   await capture(host, "library-suggestions");
   await approve.click();
   await host.getByText(/90003 · Approved/).waitFor();
@@ -350,6 +371,8 @@ try {
   assert.equal(await host.locator("article").count(), 0);
   assert.equal(saves.length, 1);
   assert.equal(saves[0].index, 0);
+  await button(host, "Pause recording").click();
+  await button(host, "Resume recording").waitFor();
   await button(host, "Undo").click();
   await approve.waitFor();
   assert(saves[1].remove);
@@ -380,6 +403,8 @@ try {
     .waitFor();
   await linked.getByText("Manual", { exact: true }).waitFor();
   await host.setViewportSize({ width: 375, height: 720 });
+  await button(host, "Play DEMO 90003 match").click();
+  await button(host, "Pause DEMO 90003 match").waitFor();
   await capture(host, "library-phone");
   await host.getByLabel("Filter cards").fill("90004");
   await host
@@ -389,10 +414,15 @@ try {
   await button(host, "Review DEMO 90004").click();
   await host.getByLabel("Search Roon manually").fill("M83");
   await button(host, "Search Roon").click();
+  await button(host, "Play search result 1").click();
+  await button(host, "Pause search result 1").waitFor();
+  assert.equal(await button(host, "Save match").count(), 0);
   await host.getByRole("button", { name: /Midnight City/ }).click();
   await capture(host, "library-save");
   await button(host, "Save match").click();
   await host.locator(".libRecording").getByText("Midnight City").waitFor();
+  await button(host, "Pause DEMO 90004 match").click();
+  await button(host, "Resume DEMO 90004 match").waitFor();
   await host.getByLabel("Filter cards").fill("90005");
   await button(host, "Review DEMO 90005").click();
   await host.getByLabel("Search Roon manually").fill("Tadow");
@@ -432,7 +462,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     engine.name() +
-      " passed • guest scans, private flips, next round reset, saved profile, guest suggestions, silent remap, removal, invitations, requests, controls, synthetic camera, photo, paste, host unlock, 320–1366 px",
+      " passed • guest scans, private flips, next round reset, saved profile, guest suggestions, silent remap, match playback before and after saving, removal, invitations, requests, controls, synthetic camera, photo, paste, host unlock, 320–1366 px",
   );
 } finally {
   await browser?.close();

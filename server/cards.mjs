@@ -254,7 +254,7 @@ export class CardLibrary {
     }
     return track;
   }
-  link(code, { title, artist, query, performer }) {
+  link(code, { title, artist, query, performer, artwork }) {
     check(title && artist, "Choose a result with an artist and title.");
     const saved = {
       ...this.overrides,
@@ -263,6 +263,7 @@ export class CardLibrary {
         artist,
         ...(query ? { query } : {}),
         ...(performer ? { performer } : {}),
+        ...(artwork ? { artwork } : {}),
       },
     };
     this.store.save("cards", saved);
@@ -394,6 +395,9 @@ export function reviewTrack(track, source, linked = false) {
   };
 }
 export function pickTrack(expected, tracks) {
+  // A host explicitly picked one of several otherwise identical releases.
+  if (expected.artwork)
+    tracks = tracks.filter((t) => t.imageKey === expected.artwork);
   const title = cleanTitle(expected.title);
   const names = performerNames(expected);
   const artist = stripThe(names[0]);
