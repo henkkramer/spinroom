@@ -32,6 +32,7 @@ import {
   type Choices,
   type Mapping,
 } from "./api";
+import { Auditions, AuditionBar, Listen } from "./audition";
 import { Sleeve } from "./art";
 import type { ListeningDevice } from "./device";
 import { GameForm, lengthLabel } from "./game";
@@ -200,6 +201,7 @@ export function ChangePin({
 type SettingsProps = {
   device?: ListeningDevice;
   invite?: () => void;
+  recordings?: () => void;
   room: Room;
   close: () => void;
   notify: (s: string) => void;
@@ -209,6 +211,7 @@ export function Settings({
   close,
   notify,
   device,
+  recordings,
   invite,
 }: SettingsProps) {
   const [code, setCode] = useState("");
@@ -320,7 +323,9 @@ export function Settings({
     );
   if (room.host && managing)
     return (
-      <Mappings room={room} back={() => setManaging(false)} close={close} />
+      <Auditions room={room}>
+        <Mappings room={room} back={() => setManaging(false)} close={close} />
+      </Auditions>
     );
   return (
     <Modal heading={room.host ? "Host settings" : "Host access"} close={close}>
@@ -559,6 +564,13 @@ export function Settings({
               )}
             </section>
           )}
+          {recordings && (
+            <button className="zoneRow" type="button" onClick={recordings}>
+              <Library size={18} />
+              Card library
+              <ChevronRight size={18} />
+            </button>
+          )}
           {!room.onDevice && (
             <a className="zoneRow libraryLink" href="/?admin=1&panel=matches">
               <Library size={18} />
@@ -720,10 +732,8 @@ function Mappings({
   );
   return (
     <Modal heading="Card mappings" close={close} focusInput={false}>
-      <p>
-        Choose a saved song to change its link. Editing here leaves playback
-        alone.
-      </p>
+      <AuditionBar />
+      <p>Tap the title to edit a saved link.</p>
       {notice && (
         <p className="note" role="status">
           {notice}
@@ -757,21 +767,27 @@ function Mappings({
           </div>
           {!visible?.length && <p>No saved songs match your search.</p>}
           {visible?.map((m) => (
-            <button
-              key={m.key}
-              className="song result mapping"
-              onClick={() => {
-                setNotice("");
-                setEditing(m);
-              }}
-            >
-              <span className="track">
-                <small>{cardLabel(m.key)}</small>
-                <strong>{m.title}</strong>
-                <span>{m.artist}</span>
-              </span>
-              <Pencil size={18} />
-            </button>
+            <div key={m.key} className="withSample">
+              <button
+                className="song result mapping"
+                onClick={() => {
+                  setNotice("");
+                  setEditing(m);
+                }}
+              >
+                <span className="track">
+                  <small>{cardLabel(m.key)}</small>
+                  <strong>{m.title}</strong>
+                  <span>{m.artist}</span>
+                </span>
+                <Pencil size={18} />
+              </button>
+              <Listen
+                label={cardLabel(m.key) + " link"}
+                track={m}
+                choice={{ mapping: m.key, previous: m }}
+              />
+            </div>
           ))}
         </>
       )}
@@ -977,13 +993,22 @@ export function Request({
     >
       {mapping && (
         <>
-          <div className="note mappingDetails">
-            <small>{cardLabel(mapping.key)}</small>
-            <strong>{mapping.title}</strong>
-            <span>{mapping.artist}</span>
+          <AuditionBar />
+          <div className="withSample">
+            <div className="note mappingDetails">
+              <small>{cardLabel(mapping.key)}</small>
+              <strong>{mapping.title}</strong>
+              <span>{mapping.artist}</span>
+            </div>
+            <Listen
+              label="saved mapping"
+              track={mapping}
+              choice={{ mapping: mapping.key, previous: mapping }}
+              disabled={!!waiting}
+            />
           </div>
           <p>
-            Search Roon and choose a replacement to save it without playing.
+            Play to check a recording. Tap a result to save the replacement.
           </p>
         </>
       )}
@@ -1054,28 +1079,41 @@ export function Request({
       {results?.length === 0 ? (
         <p>No matches. Try a shorter title or artist name.</p>
       ) : (
-        results?.map((t) => (
-          <button
-            key={t.token}
-            className="song result"
-            disabled={!!waiting}
-            onClick={() => pick(t)}
-          >
-            <Sleeve seed={t.title} />
-            <span className="track">
-              <strong>{t.title}</strong>
-              <span>{t.artist}</span>
-            </span>
-            {waiting === t.token ? (
-              <LoaderCircle className="loading" />
-            ) : mapping ? (
-              <span>Save</span>
-            ) : code ? (
-              <Music2 />
-            ) : (
-              <Plus />
+        results?.map((t, i) => (
+          <div key={t.token} className={mapping ? "withSample" : "plainResult"}>
+            <button
+              className="song result"
+              disabled={!!waiting}
+              onClick={() => pick(t)}
+            >
+              <Sleeve seed={t.title} />
+              <span className="track">
+                <strong>{t.title}</strong>
+                <span>{t.artist}</span>
+              </span>
+              {waiting === t.token ? (
+                <LoaderCircle className="loading" />
+              ) : mapping ? (
+                <span>Save</span>
+              ) : code ? (
+                <Music2 />
+              ) : (
+                <Plus />
+              )}
+            </button>
+            {mapping && (
+              <Listen
+                label={"replacement " + (i + 1)}
+                track={t}
+                choice={{
+                  mapping: mapping.key,
+                  previous: mapping,
+                  token: t.token,
+                }}
+                disabled={!!waiting}
+              />
             )}
-          </button>
+          </div>
         ))
       )}
       {mapping &&

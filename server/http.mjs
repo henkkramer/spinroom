@@ -283,6 +283,7 @@ export function web({ room, hostCode, origin, device }) {
       broadcast();
       return reply(res, snapshot(target, user, privateRoute));
     }
+    if (action === "match-play") limit(user.add, 24);
     if (action === "search" || action === "check") {
       limit(user.search, 16);
       limit(searches, 60);

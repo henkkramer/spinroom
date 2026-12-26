@@ -404,6 +404,8 @@ function App() {
       </div>
     );
   const close = () => show("");
+  if (modal === "recordings" && room.onDevice && room.host)
+    return <CardLibraryPage room={room} back={close} />;
   if (new URLSearchParams(location.search).get("panel") === "matches") {
     return room.host ? (
       <CardLibraryPage room={room} />
@@ -529,6 +531,11 @@ function App() {
           room={room}
           notify={notify}
           device={device}
+          recordings={
+            room.onDevice && !device.guest
+              ? () => show("recordings")
+              : undefined
+          }
           invite={
             canInvite && room.mode === "cards"
               ? () => show("invite")

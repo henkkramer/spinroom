@@ -419,3 +419,46 @@ test("a device owner can change the global PIN without losing their own listener
   assert.equal((await f.post("join")).body.host, false);
   assert.equal(f.logs.length, 0);
 });
+
+test("A listening host can audition and save in the virtual zone without routing a match to home", async (t) => {
+  const f = await setup(t);
+  const c = await f.listen();
+  const key = "nl/aaaa0001/00001";
+  const guest = f.request((await f.request()("join")).cookie);
+  await guest(c.path + "join", { invite: c.invite });
+  const action = { key, zone: "remote", version: 0, keep: true };
+  assert.equal((await guest(c.path + "library")).code, 403);
+  assert.equal((await guest(c.path + "match-play", action)).code, 403);
+  assert.equal((await f.post(c.path + "match-start")).code, 409);
+  assert.equal(
+    (await f.post("match-play", { ...action, zone: "home" })).code,
+    409,
+  );
+  assert.equal((await f.post(c.path + "library")).code, 200);
+  const played = await f.post(c.path + "match-play", action);
+  assert.equal(played.code, 200, JSON.stringify(played.body));
+  assert.equal(f.virtual.state, "playing");
+  assert.equal(
+    (
+      await f.post(c.path + "match-control", {
+        id: played.body.id,
+        action: "pause",
+      })
+    ).code,
+    200,
+  );
+  assert.equal(f.virtual.state, "paused");
+  const { results } = (
+    await f.post(c.path + "search", { libraryKey: key, query: "New Order" })
+  ).body;
+  const choice = { ...action, keep: false, token: results[0].token };
+  assert.equal((await f.post(c.path + "match-play", choice)).code, 200);
+  assert.equal((await f.post(c.path + "match-save", choice)).code, 200);
+  assert.equal(f.home.library.row(key).status, "manual");
+  assert(
+    !f.logs.some((x) => x.zone_or_output_id === "home" || x.id === "home"),
+  );
+  assert.equal(f.local.state, "paused");
+  f.device.end();
+  assert.equal((await f.post(c.path + "match-play", choice)).code, 410);
+});

@@ -507,3 +507,234 @@ test("mixed credits without the printed group are for host review, never the dis
   await run("unlink", { mapping: key, previous: link });
   assert.equal(library.row(key).status, "unchecked");
 });
+
+const sampleOption = {
+  title: "One More Time",
+  artist: "Daft Punk",
+  query: "One More Time",
+};
+const liveOption = {
+  title: "One More Time (Live)",
+  artist: "The Weekend Players",
+  query: "One More Time",
+};
+function reviewRoom() {
+  const data = {
+    tracks: structuredClone(demoCards),
+    room: { id: "lounge", mode: "cards", profile: "Party" },
+    matches: {
+      [key]: { options: [sampleOption, liveOption] },
+      [second]: {
+        match: { title: "Bad Guy", artist: "Billie Eilish", query: "Bad Guy" },
+      },
+    },
+  };
+  const setupRoom = setup(data);
+  setupRoom.player.state = "paused";
+  return setupRoom;
+}
+const preview = { zone: "lounge", key, version: 0, index: 0 };
+
+test("Hosts can compare suggestions, approve independently and replay saved matches on the current output", async () => {
+  const { room, player, data, run, library } = reviewRoom();
+  const initial = structuredClone(data);
+  const calls = [];
+  const search = player.search.bind(player);
+  player.search = (...args) => {
+    calls.push(args);
+    return search(...args);
+  };
+  await assert.rejects(run("match-play", preview, guest), { status: 403 });
+  await assert.rejects(run("match-play", { ...preview, zone: "kitchen" }), {
+    status: 409,
+  });
+  await assert.rejects(run("match-play", { ...preview, index: 5 }), {
+    status: 409,
+  });
+  assert.equal(calls.length, 0);
+  const first = await run("match-play", preview);
+  assert.equal(player.current.title, sampleOption.title);
+  assert.deepEqual(calls[0], ["One More Time", "audition", "Party"]);
+  assert.equal(room.snapshot(host).audition.id, first.id);
+  assert(!room.snapshot(guest).audition);
+  assert(!JSON.stringify(room.snapshot(guest)).includes(sampleOption.title));
+  assert(
+    !JSON.stringify(room.snapshot(host, true)).includes(sampleOption.title),
+  );
+  const other = await run("match-play", { ...preview, index: 1 });
+  assert.equal(player.current.title, liveOption.title);
+  assert.equal(room.card, undefined);
+  assert.deepEqual(data, initial);
+  await assert.rejects(
+    run("match-control", { id: first.id, action: "pause" }),
+    { status: 409 },
+  );
+  await assert.rejects(
+    run("match-control", { id: other.id, action: "pause" }, guest),
+    { status: 403 },
+  );
+  await run("match-control", { id: other.id, action: "pause" });
+  assert.equal(player.state, "paused");
+  await run("match-control", { id: other.id, action: "play" });
+  assert.equal(player.state, "playing");
+  const { row } = await run("match-save", { ...preview, index: 1 });
+  assert.equal(library.row(key).status, "manual");
+  await assert.rejects(run("match-play", preview), { status: 409 });
+  await run("match-play", {
+    key: second,
+    version: 0,
+    keep: true,
+    zone: "lounge",
+  });
+  assert.equal(player.current.title, "Bad Guy");
+  await run("match-play", {
+    key,
+    version: row.version,
+    keep: true,
+    zone: "lounge",
+  });
+  assert.equal(player.current.title, liveOption.title);
+  await player.select(
+    { title: "Another song", artist: "Another artist" },
+    "now",
+  );
+  assert(!room.snapshot(host).audition);
+  await assert.rejects(
+    run("match-control", { id: other.id, action: "pause" }),
+    { status: 409 },
+  );
+  assert.equal(player.state, "playing");
+});
+test("A manual result can be heard repeatedly and still saved, including edits from Card mappings", async () => {
+  const { run, player, room, data } = reviewRoom();
+  const { results } = await run("search", { libraryKey: key, query: "ABBA" });
+  const choice = { key, version: 0, zone: "lounge", token: results[0].token };
+  await assert.rejects(run("match-play", choice, { host: true }), {
+    status: 409,
+  });
+  await assert.rejects(run("match-play", { ...choice, key: second }), {
+    status: 409,
+  });
+  await run("match-play", choice);
+  await run("match-play", { ...choice, token: results[1].token });
+  assert.equal(player.current.title, results[1].title);
+  await run("match-save", choice);
+  assert.equal(data.cards[key].title, results[0].title);
+  await assert.rejects(run("match-play", choice), { status: 409 });
+  const [previous] = (await run("mappings")).mappings;
+  const mapping = { zone: "lounge", mapping: key, previous };
+  await run("match-play", mapping);
+  assert.equal(player.current.title, results[0].title);
+  const {
+    results: [replacement],
+  } = await run("search", { mapping: key, query: "M83" });
+  await run("match-play", { ...mapping, token: replacement.token });
+  assert.equal(player.current.title, replacement.title);
+  assert.equal(room.mapping(key).title, previous.title);
+  await run("remap", { ...mapping, token: replacement.token });
+  assert.equal(room.mapping(key).title, replacement.title);
+  await assert.rejects(run("match-play", mapping), { status: 409 });
+});
+test("Listening keeps a manual comparison open past a song without extending other results", async (t) => {
+  const { run, data } = reviewRoom();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const search = async (libraryKey) => {
+    const { results } = await run("search", { libraryKey, query: "ABBA" });
+    return {
+      key: libraryKey,
+      version: 0,
+      zone: "lounge",
+      token: results[0].token,
+    };
+  };
+  const listened = await search(key);
+  const untouched = await search(second);
+  await run("match-play", listened);
+  now += 6 * 60_000;
+  await assert.rejects(run("match-save", untouched), /Search expired/);
+  await run("match-save", listened);
+  assert(data.cards[key]);
+  assert(!data.cards[second]);
+});
+test("Review leaves a live card and unrelated music alone and rejects stale or missing recordings", async () => {
+  const { run, room, player } = reviewRoom();
+  player.state = "playing";
+  await assert.rejects(run("match-play", preview), /already playing/);
+  await run("match-play", { ...preview, replace: true });
+  await run("scan", { code: "https://www.hitstergame.com/nl/90002" });
+  assert.equal(room.snapshot(host).audition, undefined);
+  const before = room.card;
+  await assert.rejects(
+    run("match-play", { ...preview, replace: true }),
+    /Finish the current turn/,
+  );
+  assert.equal(room.card, before);
+  room.clock.close();
+  const next = reviewRoom();
+  next.player.search = async () => [liveOption];
+  await assert.rejects(next.run("match-play", preview), /no longer available/);
+  next.player.search = async () => {
+    next.room.library.touch(key);
+    return [sampleOption];
+  };
+  await assert.rejects(next.run("match-play", preview), /changed/);
+  assert.equal(next.player.state, "paused");
+});
+test("Regrouping during a match check or replacing its queue item invalidates transport controls", async () => {
+  const { player, run } = reviewRoom();
+  const status = player.status.bind(player);
+  let outputKey = "one",
+    itemId = 1;
+  player.status = () => ({ ...status(), outputKey, itemId });
+  const search = player.search.bind(player);
+  player.search = (...args) => {
+    outputKey = "two";
+    return search(...args);
+  };
+  await assert.rejects(run("match-play", preview), /device changed/);
+  assert.equal(player.state, "paused");
+  const { id } = await run("match-play", preview);
+  itemId++;
+  await assert.rejects(
+    run("match-control", { id, action: "pause" }),
+    /no longer active/,
+  );
+  assert.equal(player.state, "playing");
+});
+
+test("A manual check, saved match and future scan agree on the edition when titles and artists are identical", async () => {
+  const { run, player, data } = reviewRoom();
+  const tracks = [
+    { ...sampleOption, imageKey: "red", key: "volatile" },
+    { ...sampleOption, imageKey: "blue", key: "temporary" },
+  ];
+  let selected;
+  player.search = async () => tracks;
+  const play = player.select.bind(player);
+  player.select = (track, kind) => {
+    selected = track.imageKey;
+    return play(track, kind);
+  };
+  const { results } = await run("search", {
+    libraryKey: key,
+    query: "One More Time",
+  });
+  const body = { key, token: results[1].token, version: 0, zone: "lounge" };
+  await run("match-play", body);
+  assert.equal(selected, "blue");
+  const { row } = await run("match-save", body);
+  assert.equal(data.cards[key].artwork, "blue");
+  assert.equal(data.cards[key].key, undefined);
+  selected = null;
+  await run("match-play", {
+    key,
+    keep: true,
+    version: row.version,
+    zone: "lounge",
+  });
+  assert.equal(selected, "blue");
+  selected = null;
+  await run("scan", { code: "www.hitstergame.com/nl/90001" });
+  assert.equal(selected, "blue");
+});

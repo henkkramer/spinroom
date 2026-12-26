@@ -11,6 +11,7 @@ import {
 import { Library, defaultDecks, demoDecks } from "./library.mjs";
 import { demoRequests } from "./demo.mjs";
 import { CardClock, gameSettings, settingsFor, nextTeam } from "./game.mjs";
+import { Audition } from "./audition.mjs";
 import { Table, tableActions } from "./table.mjs";
 
 const hostRequired = (user) =>
@@ -72,11 +73,13 @@ export class Room extends EventEmitter {
       home?.library ??
       new Library(this, decks ?? (demo ? demoDecks : defaultDecks));
     this.table = new Table(this);
+    this.audition = new Audition(this);
     this.open = demo;
     this.requests = demo ? [...demoRequests] : [];
     this.player.setQueueVisible?.(this.settings.mode === "party");
     this.player.selectZone(this.settings.id);
     this.player.on("change", () => {
+      this.audition.sync();
       this.clock?.sync();
       this.changed();
     });
@@ -137,6 +140,7 @@ export class Room extends EventEmitter {
       layout: this.settings.layout === "sleeve" ? "sleeve" : "vinyl",
       ...(user.host
         ? {
+            ...this.audition.view(status),
             zones: this.home ? [] : zones,
             id,
             canNext,
@@ -365,7 +369,22 @@ export class Room extends EventEmitter {
         .filter((t) => !scope || t.artist)
         .map((track) => {
           const token = randomUUID();
-          this.slots[slot].tracks.set(token, { ...track, query: text });
+          // If the displayed title and credits cannot distinguish two editions,
+          // keep the chosen cover as a discriminator. Browse item keys expire.
+          const duplicate =
+            track.imageKey &&
+            (scope?.startsWith("review:") || scope?.startsWith("edit:")) &&
+            results.some(
+              (other) =>
+                other.title === track.title &&
+                other.artist === track.artist &&
+                other.imageKey !== track.imageKey,
+            );
+          this.slots[slot].tracks.set(token, {
+            ...track,
+            query: text,
+            ...(duplicate ? { artwork: track.imageKey } : {}),
+          });
           const present = scope?.startsWith("review:")
             ? reviewTrack
             : displayTrack;
@@ -373,7 +392,7 @@ export class Room extends EventEmitter {
         }),
     };
   }
-  take(user, token, scope) {
+  take(user, token, scope, consume = true) {
     const index = this.slots.findIndex(
       (slot) =>
         slot?.user === user &&
@@ -387,7 +406,11 @@ export class Room extends EventEmitter {
       409,
     );
     const slot = this.slots[index];
-    this.slots[index] = undefined;
+    if (consume) this.slots[index] = undefined;
+    // A host can hear the full song before saving. Keep the comparison list
+    // usable for this host and card, without extending queue or scan tokens.
+    else if (scope?.startsWith("review:") || scope?.startsWith("edit:"))
+      slot.until = Date.now() + 30 * 60_000;
     return slot.tracks.get(token);
   }
   async queue(user, { token, name }) {
@@ -433,6 +456,7 @@ export class Room extends EventEmitter {
       throw error;
     }
     this.selecting = false;
+    this.audition.clear();
     this.clock?.close();
     if (!continued) {
       this.overrideTeam = undefined;
@@ -528,10 +552,8 @@ export class Room extends EventEmitter {
       check(
         ![
           "zone",
-          "library",
           "match-pause",
           "match-start",
-          "match-save",
           "year-save",
           "year-match",
           "packs",
@@ -732,8 +754,12 @@ export class Room extends EventEmitter {
           );
           await this.clock.buy(body);
           break;
+        case "match-play":
+          return this.audition.play(user, body);
+        case "match-control":
+          return this.audition.control(body);
         case "match-save":
-          return this.library.save(user, body);
+          return this.library.save(user, body, this);
         case "guest-scans":
           check(
             this.settings.mode === "cards" && typeof body.enabled === "boolean",
@@ -827,6 +853,7 @@ export class Room extends EventEmitter {
           );
           if (body.id === this.settings.id) break;
           if (this.settings.mode === "cards") await this.leaveCard(body, true);
+          this.audition.clear();
           this.settings.id = body.id;
           this.open = false;
           this.requests = [];

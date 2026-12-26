@@ -140,6 +140,22 @@ try {
     );
     sys.logs.length = 0;
     console.log("Listener ready", engine.name(), sys.device.live.codec);
+    await click("Host settings");
+    await click("Card library");
+    await host.getByRole("heading", { name: "Match cards" }).waitFor();
+    await click("Play NL01 001 match");
+    await host.waitForFunction(() => window.signal?.());
+    await host.getByText("Playing on this device", { exact: true }).waitFor();
+    assert.equal(sys.virtual.state, "playing");
+    assert.equal(sys.local.state, "paused");
+    await click("Pause recording");
+    await host.waitForFunction(() => !window.signal());
+    await host.getByRole("link", { name: "Back to room" }).click();
+    await button(host, "End session").waitFor();
+    assert.equal(sys.virtual.state, "paused");
+    console.log(
+      "Library playback on the same simulated private listener passed",
+    );
     await click("Game menu");
     await click("Game settings");
     const dialog = host.getByRole("dialog");

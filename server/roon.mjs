@@ -181,7 +181,7 @@ export class Session {
       items = await this.list({ item_key: opener.item_key });
     return items.filter((i) => !i.hint || i.hint === "action");
   }
-  async select(key, kind, immediate = false) {
+  async select(key, kind, immediate = false, beforePlay) {
     if (!immediate) this.deadline = Date.now() + 10000;
     check(kind === "queue" || kind === "now", "Unknown action");
     const action = findMenu(await this.actions(key), kind);
@@ -192,6 +192,7 @@ export class Session {
     );
     // invoke() checks the SDK error and is_error. After Play Now or Queue,
     // the response action only tells a browse UI what to display next.
+    beforePlay?.();
     await this.browse({ item_key: action.item_key });
   }
 }
@@ -410,8 +411,8 @@ export class Roon extends EventEmitter {
       profile,
     );
   }
-  async select(track, kind, immediate = false) {
-    await track.session.select(track.key, kind, immediate);
+  async select(track, kind, immediate = false, beforePlay) {
+    await track.session.select(track.key, kind, immediate, beforePlay);
   }
   async checkActions(track) {
     const actions = await track.session.actions(track.key);

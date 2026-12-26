@@ -979,3 +979,154 @@
 .packPanel .packFilter {
   margin-top: 16px;
 }
+
+/* Recording checks stay separate from the selection and approval targets. */
+.withSample,
+.auditionInfo,
+.auditionError {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.withSample > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+.libOption .withSample {
+  padding-right: 5px;
+  gap: 0;
+}
+.sampleButton {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  color: var(--ink);
+  background: #fff;
+  border: 1px solid #d5d4ce;
+  border-radius: 50%;
+}
+.sampleButton:hover:not(:disabled),
+.sampleButton.active,
+.auditionInfo .sampleButton {
+  color: #201e1a;
+  background: #ff7849;
+  border-color: transparent;
+}
+.sampleButton svg {
+  width: 16px;
+  height: 16px;
+}
+.sampleButton svg:not(.loading) {
+  fill: currentColor;
+}
+.auditionBar {
+  position: sticky;
+  z-index: 3;
+  top: env(safe-area-inset-top, 0px);
+  background: #ebeae3;
+  border-radius: 14px;
+  margin-bottom: 16px;
+  color: #282822;
+  box-shadow: 0 0 0 4px var(--paper);
+  min-width: 0;
+}
+.auditionInfo {
+  padding: 10px 14px;
+  min-height: 60px;
+}
+.auditionInfo > svg {
+  width: 21px;
+  flex: none;
+}
+.auditionInfo > div {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+.auditionInfo strong {
+  font-size: 15px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auditionInfo span {
+  font-size: 13px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.auditionBar.active {
+  background: #242521;
+  color: white;
+  box-shadow: 0 4px 16px #0001;
+}
+.auditionBar.active .auditionInfo > svg {
+  color: #ff865d;
+}
+.auditionError {
+  padding: 10px 14px;
+  border-radius: 0 0 14px 14px;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 620;
+  background: #ffebdb;
+  color: #81360f;
+}
+.auditionError button {
+  padding: 6px;
+  flex: none;
+}
+dialog .auditionBar {
+  top: 0;
+  margin-block: 0 12px;
+}
+.dialogBody .withSample .song {
+  gap: 9px;
+}
+.withSample .libCandidate > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.withSample .libCandidate > svg {
+  flex: none;
+}
+.libReview .withSample .libSong,
+.dialogBody .withSample .track {
+  overflow-wrap: anywhere;
+}
+.libRecording {
+  min-width: 0;
+}
+@media (max-width: 740px) {
+  .withSample {
+    gap: 6px;
+  }
+  .sampleButton {
+    width: 42px;
+    height: 42px;
+  }
+  .auditionInfo {
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .auditionInfo strong {
+    font-size: 14px;
+  }
+}
+
+@media (max-height: 760px) {
+  .libConfirm {
+    position: static;
+    box-shadow: none;
+  }
+  .libReview {
+    gap: 12px;
+  }
+  .libReview .auditionBar {
+    margin-bottom: 0;
+  }
+}
+.plainResult:not(:last-child) .result {
+  border-bottom: 1px solid var(--line);
+}

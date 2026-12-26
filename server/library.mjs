@@ -536,30 +536,39 @@ export class Library {
       job: this.status(),
     };
   }
-  save(user, { key, version, token, index, remove, performer, keep }) {
+  reviewed({ key, version }) {
     const row = this.row(key);
     check(
       row.version === version,
       "This card changed. Reopen it to review the latest result.",
       409,
     );
+    return row;
+  }
+  recording(room, user, { key, token, index, keep }, consume) {
+    const selection =
+      keep === true
+        ? this.cards.overrides[key] || this.cards.matches[key]?.match
+        : token
+          ? room.take(user, token, "review:" + key, consume)
+          : Number.isInteger(index)
+            ? this.cards.matches[key]?.options?.[index]
+            : undefined;
+    check(
+      selection?.artist && selection.title,
+      "Select a current suggestion or search Roon.",
+      409,
+    );
+    return selection;
+  }
+  save(user, body, room = this.room) {
+    const { key, token, index, remove, performer, keep } = body;
+    const row = this.reviewed(body);
     if (remove === true) {
       check(row.status === "manual", "This card has no manual link.", 409);
       this.room.updateMapping(key);
     } else {
-      const selection =
-        keep === true
-          ? this.cards.overrides[key] || this.cards.matches[key]?.match
-          : token
-            ? this.room.take(user, token, "review:" + key)
-            : Number.isInteger(index)
-              ? this.cards.matches[key]?.options?.[index]
-              : undefined;
-      check(
-        selection?.artist && selection.title,
-        "Select a current suggestion or search Roon.",
-        409,
-      );
+      const selection = this.recording(room, user, body, true);
       let label = plain(performer, 260);
       if (!label && !keep && !token && Number.isInteger(index)) {
         // A quick approval has no credit editor. Never turn a list of
