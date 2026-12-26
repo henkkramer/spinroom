@@ -345,12 +345,6 @@ body {
   .intro h1 br {
     display: none;
   }
-  .intro h1 em:before {
-    content: " ";
-  }
-  .intro h1 br + * {
-    margin-left: 0;
-  }
   .eyebrow {
     display: none;
   }
@@ -419,6 +413,17 @@ body {
 @media (max-width: 375px) {
   .tourShell {
     padding-inline: 9px;
+  }
+  .navLinks .sound {
+    width: 42px;
+    gap: 0;
+    font-size: 0;
+    border-radius: 50%;
+    background: #ebe8df;
+  }
+  .navLinks .sound svg {
+    width: 19px;
+    height: 19px;
   }
   .navLinks {
     gap: 7px;
