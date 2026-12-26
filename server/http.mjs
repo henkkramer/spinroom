@@ -11,6 +11,7 @@ const types = {
   ".js": "text/javascript",
   ".woff2": "font/woff2",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".webmanifest": "application/manifest+json",
 };
 const lifetime = 12 * 3600;
@@ -128,7 +129,7 @@ export function web({ room, hostCode, origin, device }) {
       check(["GET", "HEAD"].includes(req.method), "Unsupported method.", 405);
       const asset = path === "/" ? "/index.html" : path;
       check(
-        /^\/(?:index\.html|icon\.svg|receiver\.js|app\.webmanifest|assets\/[\w.-]+)$/.test(
+        /^\/(?:index\.html|icon\.svg|apple-touch-icon(?:-120)?\.png|icon-(?:192|512)\.png|receiver\.js|app\.webmanifest|assets\/[\w.-]+)$/.test(
           asset,
         ) && types[extname(asset)],
         "Not found.",

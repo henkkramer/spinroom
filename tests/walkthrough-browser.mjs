@@ -3,6 +3,7 @@ import { createServer } from "node:http";
 import { once } from "node:events";
 import { readFile, mkdir } from "node:fs/promises";
 import assert from "node:assert/strict";
+import { checkHomeIcons } from "./icons.mjs";
 import { extname } from "node:path";
 const engine = process.env.BROWSER === "webkit" ? webkit : chromium;
 const types = {
@@ -12,6 +13,7 @@ const types = {
   ".woff2": "font/woff2",
   ".woff": "font/woff",
   ".svg": "image/svg+xml",
+  ".png": "image/png",
   ".txt": "text/plain",
 };
 const server = createServer(async (req, res) => {
@@ -76,6 +78,7 @@ try {
     );
   };
   await page.goto(url);
+  await checkHomeIcons(page);
   await shown("Simulate scan");
   const currentMode = page.locator(".mast .modeLabel");
   assert.equal(await currentMode.innerText(), "Timeline");

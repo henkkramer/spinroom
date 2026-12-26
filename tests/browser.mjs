@@ -7,6 +7,7 @@ import { mkdirSync } from "node:fs";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import assert from "node:assert/strict";
+import { checkHomeIcons } from "./icons.mjs";
 import { sample } from "../server/demo.mjs";
 
 mkdirSync("test-results", { recursive: true });
@@ -61,6 +62,7 @@ try {
   };
   const host = await visit(1366, 920);
   const guest = await visit(390, 844, "/?guest");
+  await checkHomeIcons(guest, { manifest: true });
   await host.locator("header .lucide-lock-keyhole-open").waitFor();
   await guest.locator("header .lucide-lock-keyhole").waitFor();
   await capture(host, "desktop");
