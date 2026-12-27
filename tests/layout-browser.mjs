@@ -127,15 +127,20 @@ try {
   };
   await click(host, "Game menu");
   await click(host, "Game settings");
+  await click(host, "Game");
   await click(host, "Timeline");
   await host.getByRole("switch", { name: "Use team tokens" }).click();
   await host.getByRole("switch", { name: "Free one-letter hints" }).click();
   await host.getByLabel("First listen").selectOption("0");
+  await click(host, "People");
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
     await host.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
+    await click(host, "Rules");
     await host.getByLabel("Starter year " + (i + 1)).fill("1994");
+    await click(host, "People");
   }
+  await click(host, "Rules");
   await click(host, "Save game settings");
   await click(host, "Join Blue");
   await click(guest, "Join Gold");

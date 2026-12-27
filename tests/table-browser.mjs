@@ -77,13 +77,17 @@ try {
     await click(host, "Game settings");
   };
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Timeline");
   await host.getByLabel("Reveal answers").selectOption("opponents");
   await host.getByRole("switch", { name: "Free one-letter hints" }).click();
+  await click(host, "People");
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
     await host.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
+    await click(host, "Rules");
     await host.getByLabel("Starter year " + (i + 1)).fill("1980");
+    await click(host, "People");
   }
   for (const [i, name] of ["Kim", "Alex", "Jo"].entries()) {
     await click(host, "Add DJ");
@@ -91,6 +95,7 @@ try {
   }
   await host.getByLabel("Starting DJ").selectOption("Alex");
   await shot(host, "game-setup");
+  await click(host, "Rules");
   await click(host, "Save game settings");
   await click(host, "Host only");
   await click(blue, "Join Blue");
@@ -180,6 +185,7 @@ try {
   await checkDj(screen, "Jo", "Kim");
   await teamLabel(gold, "Up next", "Gold");
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Classic");
   await host.getByLabel("Reveal answers").selectOption("opponents");
   await host.getByText(/Start a new game and clear/).click();
@@ -232,6 +238,7 @@ try {
 
   // Standard guarded Classic still waits for each playing phone exactly once.
   await gameSettings();
+  await click(host, "Rules");
   await host.getByLabel("Reveal answers").selectOption("private");
   await click(host, "Save game settings");
   await deal(gold, "90002");
@@ -257,6 +264,7 @@ try {
   await click(host, "End turn");
   await secondGold.close();
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Buzzer");
   assert.equal(await host.getByLabel("Answer time").inputValue(), "10");
   await host.getByLabel("Answer time").selectOption("5");
@@ -344,6 +352,7 @@ try {
   await click(gold, "Incorrect");
   await text(teammate, "No point this turn");
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Timeline");
   assert.equal(
     await host.getByLabel("Reveal answers").inputValue(),

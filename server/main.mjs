@@ -16,10 +16,11 @@ const bind = demo ? "127.0.0.1" : env.BIND || "127.0.0.1";
 const origin =
   !demo && env.PUBLIC_ORIGIN ? new URL(env.PUBLIC_ORIGIN).origin : undefined;
 const state = env.STATE_DIR || ".state";
+const demoState = new Map([["tracks", { ...demoCards }]]);
 const store = demo
   ? {
-      read: (key, fallback) => (key === "tracks" ? { ...demoCards } : fallback),
-      save: () => {},
+      read: (key, fallback) => demoState.get(key) ?? fallback,
+      save: (key, value) => demoState.set(key, structuredClone(value)),
     }
   : disk(state);
 if (!demo) check(env.ROON_HOST, "Set ROON_HOST in .env or run npm run demo.");

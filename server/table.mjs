@@ -1,3 +1,6 @@
+import { special, dated } from "./modes.mjs";
+import { PartyGame } from "./party-games.mjs";
+import { Extras } from "./extras.mjs";
 import { check, plain } from "./util.mjs";
 import {
   year,
@@ -37,6 +40,8 @@ const startingTokens = 2,
   maxTokens = 5,
   jokerCost = 3;
 export const tableActions = new Set([
+  "move",
+  "table-tool",
   "join-team",
   "guess",
   "place",
@@ -120,6 +125,7 @@ export class Table {
   get missingStarters() {
     if (this.rules.style !== "timeline" || this.rules.paper) return [];
     return [...this.records]
+      .slice(0, this.rules.coop ? 1 : undefined)
       .filter(([, rows]) => !rows.some((r) => r.starter && r.year))
       .map(([team]) => team);
   }
@@ -157,6 +163,17 @@ export class Table {
       this.seats = new WeakMap();
       this.winner = undefined;
     }
+    if (
+      fresh ||
+      this.style !== style ||
+      (!this.room.card && !this.session?.picks.length && this.session)
+    ) {
+      this.session?.clear();
+      this.session = special(style) ? new PartyGame(this) : undefined;
+      this.tools = new Extras(this);
+    }
+    if (!game.rules?.wager || !game.teams.includes(this.tools.stake))
+      this.tools.stake = null;
     this.style = style;
     const records = new Map();
     for (const [i, name] of game.teams.entries()) {
@@ -178,6 +195,13 @@ export class Table {
     }
     if ([...this.records.keys()].some((n) => !records.has(n)))
       this.seats = new WeakMap();
+    if (game.rules?.coop)
+      for (const name of game.teams)
+        records.set(name, records.get(game.teams[0]));
+    else
+      for (const [name, rows] of records)
+        if ([...records].some(([n, r]) => n !== name && rows === r))
+          records.set(name, structuredClone(rows));
     this.records = records;
     // Balances belong to this game, not to the saved settings or a phone.
     // Keep them across ordinary edits, including toggling tokens off and on.
@@ -187,12 +211,35 @@ export class Table {
         this.balances.get(team) ?? startingTokens,
       ]),
     );
+    if (this.session) return;
     this.winner = game.teams.find(
       (n) => records.get(n).length >= game.rules?.target,
     );
   }
   validate(game, starters, reset) {
     const rules = game.rules ?? defaults;
+    if (this.room.card && !reset)
+      check(
+        rules.style === this.rules.style &&
+          !this.room.game.teams.some((team) => !game.teams.includes(team)),
+        "Start a new game before removing teams or switching games.",
+        409,
+      );
+    if (
+      (this.session ||
+        special(rules.style) ||
+        this.rules.coop ||
+        rules.coop ||
+        this.rules.piles ||
+        rules.piles) &&
+      !reset &&
+      (this.room.card || this.session?.picks.length)
+    )
+      check(
+        JSON.stringify(game) === JSON.stringify(this.room.game),
+        "Start a new game to change these rules.",
+        409,
+      );
     const changed =
       JSON.stringify(game.teams) !== JSON.stringify(this.room.game.teams) ||
       rules.style !== this.rules.style ||
@@ -204,6 +251,9 @@ export class Table {
       !!rules.paper !== !!this.rules.paper ||
       !!rules.challenges !== !!this.rules.challenges ||
       !!rules.tokens !== !!this.rules.tokens ||
+      !!rules.physical !== !!this.rules.physical ||
+      !!rules.wager !== !!this.rules.wager ||
+      !!rules.trade !== !!this.rules.trade ||
       rules.guard !== this.rules.guard;
     check(
       !this.replacing || !changed || reset,
@@ -260,6 +310,8 @@ export class Table {
   }
   canDeal(user) {
     if (
+      (this.session && !this.session.canDraw) ||
+      this.tools.blocksDeal ||
       this.isWatching(user) ||
       this.missingStarters.length ||
       (this.buzzGame && this.buzzerTeams(user).size < 2)
@@ -331,13 +383,15 @@ export class Table {
         ? this.playingPhones(card, scanner)
         : undefined,
     };
+    this.session?.begin(card);
+    this.tools.start(card, continued);
     if (this.room.library.items.has(card.key)) this.drawn.add(card.key);
   }
   // Home and device games can have different rules against the same library.
   // Cache only counts, never the tracks or a room's draw history.
   readyCount(completeOnly = this.rules.completeOnly) {
     const { library } = this.room;
-    const timeline = this.rules.style === "timeline";
+    const timeline = dated(this.rules.style);
     const filter = completeOnly ? "complete" : timeline ? "dated" : "songs";
     if (library.readyCache?.version !== library.version)
       library.readyCache = { version: library.version };
@@ -373,7 +427,7 @@ export class Table {
     return track;
   }
   pool(
-    timeline = this.rules.style === "timeline",
+    timeline = dated(this.rules.style),
     completeOnly = this.rules.completeOnly,
   ) {
     const { room } = this;
@@ -381,6 +435,7 @@ export class Table {
       seen = new Set();
     const mode = room.library.playlists.saved.mode;
     for (const [key, item] of room.library.items) {
+      if (this.tools?.held(key)) continue;
       if (item.track ? mode === "packs" : mode === "playlists") continue;
       const track = completeOnly
         ? this.completeTrack(key, item)
@@ -402,8 +457,12 @@ export class Table {
   }
   async draw(user) {
     const { room } = this;
+    if (this.session?.mode === "selectors") return this.session.draw(user);
     const eligible = this.pool().filter(
-      ({ code }) => !this.paidReplacement || code.key !== room.card.key,
+      ({ code }) =>
+        this.tools.eligible(code.key) &&
+        (!this.session || this.session.eligible(code.key)) &&
+        (!this.paidReplacement || code.key !== room.card.key),
     );
     check(
       eligible.length,
@@ -444,10 +503,14 @@ export class Table {
     );
   }
   scores() {
+    if (this.session)
+      return [...this.session.points].map(([team, count]) => ({ team, count }));
     return [...this.records].map(([team, rows]) => ({
       team,
       count: rows.length,
-      ...(this.rules.tokens ? { tokens: this.balances.get(team) } : {}),
+      ...(this.rules.tokens && !this.rules.physical
+        ? { tokens: this.balances.get(team) }
+        : {}),
       cards:
         this.rules.style === "timeline"
           ? rows
@@ -460,10 +523,14 @@ export class Table {
     return this.replacing && this.room.card.turn.paid;
   }
   canSpend(team, cost = 1) {
-    return !this.rules.tokens || this.balances.get(team) >= cost;
+    return (
+      this.rules.physical ||
+      !this.rules.tokens ||
+      this.balances.get(team) >= cost
+    );
   }
   spend(team, cost = 1) {
-    if (!this.rules.tokens) return;
+    if (!this.rules.tokens || this.rules.physical) return;
     check(this.canSpend(team, cost), "Your team needs more tokens.", 409);
     this.balances.set(team, this.balances.get(team) - cost);
   }
@@ -474,6 +541,7 @@ export class Table {
       this.rules.redraw === false ||
       !this.canSpend(card.team) ||
       card.turn.joker ||
+      card.turn.wager ||
       card.turn.buzz ||
       card.turn.attempt ||
       card.turn.challenge ||
@@ -584,6 +652,8 @@ export class Table {
         this.winner);
     const dj = this.live ? card.dj : this.scanDj;
     const board = {
+      session: this.session?.view(user, screen),
+      tools: this.tools.view(user, screen),
       songNumber: this.songNumber,
       challenge: challengeView(this, user, screen),
       gap: this.replacing ? undefined : turn?.gap,
@@ -707,6 +777,7 @@ export class Table {
         room.game.teams.length &&
         !this.rules.pass &&
         !single &&
+        !this.session?.rules.shared &&
         !this.seats.has(user) &&
         !this.live &&
         !this.replacing &&
@@ -731,6 +802,7 @@ export class Table {
       canJoker: !!(
         canAnswer &&
         this.rules.tokens &&
+        !this.rules.trade &&
         !turn.joker &&
         this.canSpend(card.team, jokerCost)
       ),
@@ -833,8 +905,9 @@ export class Table {
     const needsPass = turn.awaitingPass || wasWinner || !turn.result;
     if (turn.awarded) {
       const list = this.records.get(turn.awarded);
-      check(list.at(-1) === turn.entry, "The score has changed.", 409);
-      list.pop();
+      const at = list.indexOf(turn.entry);
+      check(at >= 0, "The score has changed.", 409);
+      list.splice(at, 1);
     }
     turn.corrected = true;
     turn.scoredDate = { year: date, verified: true };
@@ -845,6 +918,7 @@ export class Table {
     this.winner = [...this.records].find(
       ([, rows]) => rows.length >= this.rules.target,
     )?.[0];
+    this.tools.coop();
     turn.awaitingPass = !!(
       this.rules.pass &&
       turn.result &&
@@ -902,6 +976,7 @@ export class Table {
     }
     if (team) this.award(team, date);
     turn.result = result;
+    this.tools.coop();
     clearTimeout(turn.contest?.timer);
     clearTimeout(turn.challenge?.timer);
     turn.contest = undefined;
@@ -925,6 +1000,20 @@ export class Table {
     check(
       room.settings.mode === "cards" && !room.scanning,
       "Wait until the card player is ready.",
+      409,
+    );
+    if (action === "table-tool" || action === "move") {
+      if (action === "move") check(this.session, "Choose a game first.");
+      const result = await (action === "move" ? this.session : this.tools).act(
+        user,
+        body,
+      );
+      room.changed();
+      return result ?? { ok: true };
+    }
+    check(
+      !this.session || ["join-team", "rematch"].includes(action),
+      "Use the current game controls.",
       409,
     );
     if (action === "correct-year") {
@@ -975,6 +1064,30 @@ export class Table {
         "Deal starters before the first turn.",
         409,
       );
+      if (this.rules.piles || this.rules.coop) {
+        const assigned = new Set(),
+          pending = [];
+        for (const [team, rows] of this.records) {
+          const pool = this.tools
+            .datedPool(team)
+            .filter((x) => !assigned.has(x.code.key));
+          check(
+            pool.length,
+            "Match more dated cards for " +
+              (this.tools.pile(team) ?? team) +
+              ".",
+            409,
+          );
+          const chosen = pool[randomInt(pool.length)];
+          assigned.add(chosen.code.key);
+          pending.push([rows, this.tools.face(chosen)]);
+          if (this.rules.coop) break;
+        }
+        for (const [rows, row] of pending) rows[0] = { starter: true, ...row };
+        for (const key of assigned) this.drawn.add(key);
+        room.changed();
+        return { ok: true };
+      }
       const pool = this.pool().filter((x) => !this.drawn.has(x.code.key));
       check(
         pool.length > this.records.size,
@@ -1008,7 +1121,11 @@ export class Table {
         body.team === "" || room.game.teams.includes(body.team),
         "Choose a team.",
       );
-      check(!this.sharedBuzz, "The table shares one phone.", 409);
+      check(
+        !this.sharedBuzz && !this.session?.rules.shared,
+        "The table shares one phone.",
+        409,
+      );
       if (!body.team && body.watch && !user.host) this.watchers.add(user);
       else this.watchers.delete(user);
       this.seats.set(user, body.team);
@@ -1070,7 +1187,7 @@ export class Table {
             409,
           );
         }
-        this.spend(card.team);
+        this.tools.cost(card.team, 1, "Redraw");
         clock.close();
         turn.redraws++;
         turn.paid = true;
@@ -1100,7 +1217,7 @@ export class Table {
           "The placement has changed.",
           409,
         );
-        this.spend(card.team, jokerCost);
+        this.tools.cost(card.team, jokerCost, "Joker");
         turn.joker = true;
         turn.gap = undefined;
         turn.gapIndex = undefined;
@@ -1227,14 +1344,7 @@ export class Table {
           typeof body.correct === "boolean",
           "Choose Incorrect or Correct.",
         );
-        const balance = this.balances.get(card.team);
-        turn.songCheck = !body.correct
-          ? "incorrect"
-          : balance >= maxTokens
-            ? "full"
-            : "earned";
-        if (turn.songCheck === "earned")
-          this.balances.set(card.team, balance + 1);
+        this.tools.verdict(body.correct && turn.betCall !== "missed");
         // The verdict concerns title and artist only. A placement scores
         // independently, even when a rival steals or the year is corrected.
         const date = room.library.date(card.key);

@@ -156,6 +156,14 @@ export class Demo extends EventEmitter {
     }
     this.emit("change");
   }
+  canReplay() {
+    return true;
+  }
+  async restart() {
+    this.position = 0;
+    this.start = Date.now();
+    this.emit("change");
+  }
   async control(action) {
     if (action === "next") {
       check(this.queue.length, "Queue is empty.");

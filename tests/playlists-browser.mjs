@@ -176,6 +176,7 @@ try {
   const complete = host.getByRole("switch", { name: "Complete cards only" });
   await tab("Game menu");
   await tab("Game settings");
+  await tab("Rules");
   assert.equal(await complete.isChecked(), false);
   await complete.click();
   await host.getByText(/3 complete cards in your draw selection/).waitFor();
@@ -185,9 +186,12 @@ try {
   await host.reload();
   await tab("Game menu");
   await tab("Game settings");
+  await tab("Rules");
   assert(await complete.isChecked());
+  await tab("Game");
   await tab("Buzzer");
   assert.equal(await complete.isChecked(), false);
+  await tab("Game");
   await tab("Classic");
   assert(await complete.isChecked());
   await tab("Save game settings");

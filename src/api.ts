@@ -9,7 +9,31 @@ export type Result = Track & { token: string };
 export type Choices = { query: string; results: Result[] };
 export type Mapping = Track & { key: string; query: string };
 export type Rules = {
-  style: "classic" | "timeline" | "buzz";
+  style:
+    | "classic"
+    | "timeline"
+    | "buzz"
+    | "clock"
+    | "stack"
+    | "sale"
+    | "close"
+    | "bluff"
+    | "selectors";
+  clockMode?: "fixed" | "earn";
+  minutes?: number;
+  bonus?: number;
+  credits?: "artist" | "title" | "both";
+  rotateWord?: boolean;
+  seller?: boolean;
+  readAloud?: boolean;
+  finalCredits?: boolean;
+  piles?: boolean;
+  pileNames?: string[];
+  trade?: boolean;
+  physical?: boolean;
+  coop?: boolean;
+  wager?: boolean;
+  replay?: boolean;
   reveal: "private" | "together" | "opponents";
   pass: boolean;
   guard: boolean;
@@ -44,9 +68,105 @@ export type Challenge = {
   seconds: number;
   remainingMs: number;
   teams?: string[];
+  passes?: string[];
   claims: { team: string; gap: Gap; index?: number; valid?: boolean }[];
 };
+export type Session = {
+  phase: string;
+  missing?: string[];
+  done: number;
+  goal?: number;
+  active: string[];
+  current?: string;
+  canDraw: boolean;
+  canVoid: boolean;
+  control: boolean;
+  choices: string[];
+  entries?: { team: string; count: number }[];
+  locked?: number;
+  total: number;
+  remainingMs?: number;
+  summary?: string;
+  lines?: {
+    team?: string;
+    title?: string;
+    text?: string;
+    year?: number;
+    margin?: number;
+    double?: boolean;
+    points?: number;
+    distance?: number;
+  }[];
+  disputed?: boolean;
+  correctable?: boolean;
+  tie?: boolean;
+  available?: string[];
+  titles?: string[];
+  slide?: number;
+  titleCount?: number;
+  own?: (string | null)[];
+  bank?: number;
+  passed?: boolean;
+  best?: number;
+  pace?: number[];
+  totalMs?: number;
+  stack?: Answer[];
+  call?: number;
+  sudden?: boolean;
+  collapse?: { team: string; points: number };
+  success?: { team: string; points: number };
+  price?: number;
+  group?: string[];
+  era?: string;
+  sellers?: string[];
+  judge?: Answer & { entries: { team: string; text: string }[] };
+  submitted?: number;
+  finale?: number;
+  failedPick?: boolean;
+};
+type Deal = Answer & { team: string };
+export type TableTools = {
+  pile?: string;
+  lives?: number;
+  betCall?: string;
+  wager?: boolean;
+  canWager?: boolean;
+  replay?: boolean;
+  liked?: boolean;
+  pendingTrade?: string;
+  traded?: Deal;
+  opening?: {
+    rows: Deal[];
+    previous?: Deal[];
+    waiting: string[];
+    first?: string;
+  };
+  holds?: (Answer & { key: string; note: string })[];
+  labels?: [string, string][];
+  uncertain?: string;
+  canSetAside?: boolean;
+  canFix?: boolean;
+  hearts?: number;
+  queued?: number;
+  undo?: {
+    team?: string;
+    dj?: string;
+    next?: string;
+    nextDj?: string;
+    winner?: string;
+    scores: { team: string; count: number; tokens: number }[];
+    removed?: Deal;
+  };
+  receipt?: {
+    team: string;
+    open?: number;
+    close?: number;
+    lines: { amount: number; reason: string }[];
+  }[];
+};
 export type Board = {
+  session?: Session;
+  tools?: TableTools;
   challenge?: Challenge;
   joker?: boolean;
   canJoker?: boolean;

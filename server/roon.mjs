@@ -477,6 +477,21 @@ export class Roon extends EventEmitter {
       queue: Boolean(findMenu(actions, "queue")),
     };
   }
+  canReplay() {
+    const z = this.zones.get(this.target);
+    return Boolean(
+      z?.is_seek_allowed && z?.now_playing?.length && this.transport?.seek,
+    );
+  }
+  async restart() {
+    this.ensureReady?.();
+    check(this.canReplay(), "This player cannot restart this track.", 409);
+    await invoke(this.transport, "seek", [
+      this.zones.get(this.target),
+      "absolute",
+      0,
+    ]);
+  }
   async control(action) {
     this.ensureReady?.();
     const z = this.zones.get(this.target);

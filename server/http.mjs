@@ -284,7 +284,11 @@ export function web({ room, hostCode, origin, device }) {
       return reply(res, snapshot(target, user, privateRoute));
     }
     if (action === "match-play") limit(user.add, 24);
-    if (action === "search" || action === "check") {
+    if (
+      action === "search" ||
+      action === "check" ||
+      (action === "move" && body.op === "find")
+    ) {
       limit(user.search, 16);
       limit(searches, 60);
     }

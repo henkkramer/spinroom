@@ -1,3 +1,5 @@
+import { modes } from "./modes";
+import { PartyInfo, Results, phaseName } from "./party";
 import type { CSSProperties } from "react";
 import {
   ArrowRight,
@@ -47,10 +49,13 @@ function Vinyl({ room }: { room?: Room }) {
     : question
       ? question.phase === "answer"
       : !!timer?.running;
-  const seconds = source?.seconds ?? room?.game?.duration;
+  const seconds =
+    b?.session?.bank != null
+      ? Math.max(b.session.bank / 1000, b.session.totalMs! / 1000)
+      : (source?.seconds ?? room?.game?.duration);
   const remaining = useClock(
     source,
-    source?.remainingMs ?? (seconds ?? 0) * 1000,
+    b?.session?.bank ?? source?.remainingMs ?? (seconds ?? 0) * 1000,
     running,
   );
   const fraction = seconds
@@ -186,30 +191,40 @@ function Years({ b }: { b: Board }) {
 function Standing({ room, b, rules }: { room: Room; b: Board; rules: Rules }) {
   const buzz = rules.style === "buzz";
   const classic = rules.style === "classic";
-  const current =
-    b.winner ||
-    b.awarded ||
-    b.buzz ||
-    (!buzz && (b.result ? room.nextTeam : room.team || room.nextTeam));
-  const count = b.scores.length;
+  const current = b.session
+    ? b.winner || (rules.style === "stack" ? b.session.current : undefined)
+    : b.winner ||
+      b.awarded ||
+      b.buzz ||
+      (!buzz && (b.result ? room.nextTeam : room.team || room.nextTeam));
+  const count = rules.coop ? 1 : b.scores.length;
   if (!count) return null;
   const cols = count <= 4 ? count : Math.ceil(count / Math.ceil(count / 4));
   return (
     <section className="tvStandings" aria-label="Teams">
       <div className="tvUnit">
         <Trophy />
-        {classic
-          ? "Turn order"
-          : "First to " + rules.target + (buzz ? " points" : " cards")}
+        {b.session
+          ? "Points"
+          : rules.coop
+            ? b.tools?.lives + " lives"
+            : classic
+              ? "Turn order"
+              : "First to " + rules.target + (buzz ? " points" : " cards")}
       </div>
       <div
         className="tvTeams"
         style={{ gridTemplateColumns: "repeat(" + cols + ",minmax(0,1fr))" }}
       >
-        {b.scores.map(({ team, count: points, tokens }, i) => {
+        {b.scores.slice(0, count).map(({ team, count: points, tokens }, i) => {
           const claim = b.challenge?.claims.find((x) => x.team === team);
-          const note =
-            b.winner === team
+          const note = b.session
+            ? b.winner === team
+              ? "Winner"
+              : rules.style === "stack" && team === b.session.current
+                ? "On turn"
+                : ""
+            : b.winner === team
               ? "Winner"
               : b.awarded === team
                 ? b.result === "stolen"
@@ -254,7 +269,7 @@ function Standing({ room, b, rules }: { room: Room; b: Board; rules: Rules }) {
               }
             >
               <Emblem b={b} i={i} />
-              <strong title={team}>{team}</strong>
+              <strong title={team}>{rules.coop ? "Together" : team}</strong>
               <span className="tvNote">
                 {tokens != null ? (
                   <span className="tvBalance" aria-label={tokens + " tokens"}>
@@ -264,7 +279,7 @@ function Standing({ room, b, rules }: { room: Room; b: Board; rules: Rules }) {
                 ) : (
                   claim && !b.result && <Coins />
                 )}
-                <span>{note}</span>
+                <span>{rules.coop ? points + " of 10 cards" : note}</span>
               </span>
               {!classic && <b>{points}</b>}
             </div>
@@ -450,13 +465,28 @@ export function Scoreboard({
     !offline && room?.mode === "cards" && room.board ? room : undefined;
   const b = active?.board,
     rules = active?.game?.rules ?? initialRules;
-  const mode = { classic: "Classic", timeline: "Timeline", buzz: "Buzzer" }[
-    rules.style
-  ];
-  const rows = Math.ceil((b?.scores.length ?? 0) / 4);
+  const mode = modes[rules.style][0];
+  const rows = rules.coop ? 1 : Math.ceil((b?.scores.length ?? 0) / 4);
   const { title, cue, help, detail } =
     active && b
-      ? content(active, b, rules)
+      ? b.session
+        ? {
+            title:
+              b.answer?.title ??
+              (b.winner ? "Game over" : phaseName(b.session)),
+            cue: b.winner
+              ? rules.style === "clock"
+                ? "Time’s up"
+                : b.winner + " wins"
+              : phaseName(b.session),
+            help: b.answer
+              ? [b.answer.artist, b.answer.year].filter(Boolean).join(" · ")
+              : b.session.phase === "ready"
+                ? modes[rules.style][3]
+                : "",
+            detail: "",
+          }
+        : content(active, b, rules)
       : {
           cue: "Spinroom TV",
           title: offline ? "Reconnecting…" : "Ready to spin?",
@@ -484,7 +514,7 @@ export function Scoreboard({
       <div
         className="tvPanel"
         data-rows={rows}
-        data-teams={b?.scores.length ?? 0}
+        data-teams={rules.coop ? 1 : (b?.scores.length ?? 0)}
       >
         <div className="tvHeader">
           <div className="tvLogo">
@@ -505,7 +535,11 @@ export function Scoreboard({
         <div className="tvStage">
           <Vinyl room={active} />
           <div
-            className={"tvMessage" + (b?.answer ? " tvAnswer" : "")}
+            className={
+              "tvMessage" +
+              (b?.answer ? " tvAnswer" : "") +
+              (b?.session ? " tvSession" : "")
+            }
             aria-live="polite"
           >
             <div className="tvCue">
@@ -520,6 +554,13 @@ export function Scoreboard({
               {title}
             </h1>
             <p>{help}</p>
+            {active && b?.session && (
+              <>
+                <PartyInfo room={active} />
+                <Results s={b.session} year={b.answer?.year} />
+              </>
+            )}
+            {b?.tools?.pile && <strong>Pile · {b.tools.pile}</strong>}
             {showYears && <Years b={b} />}
             {detail && (
               <div className="tvDetail">

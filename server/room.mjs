@@ -93,7 +93,7 @@ export class Room extends EventEmitter {
   connectPlayer(user) {
     this.players.set(user, (this.players.get(user) ?? 0) + 1);
     const refresh = () => {
-      if (this.table?.buzzGame && !this.table.live)
+      if (this.table?.session || (this.table?.buzzGame && !this.table.live))
         queueMicrotask(() => this.changed());
     };
     if (this.players.get(user) === 1) refresh();
@@ -107,6 +107,8 @@ export class Room extends EventEmitter {
     };
   }
   get nextTeam() {
+    if (this.table?.session?.mode === "stack")
+      return this.table.session.current;
     if (this.table?.replacing) return this.card.team;
     return this.overrideTeam ?? nextTeam(this.game, this.card?.team);
   }
@@ -190,7 +192,8 @@ export class Room extends EventEmitter {
     const { turn } = this.card;
     if (zone)
       check(
-        !turn.contest &&
+        !this.table.session &&
+          !turn.contest &&
           !turn.attempt &&
           !turn.challenge &&
           !turn.joker &&
@@ -230,6 +233,7 @@ export class Room extends EventEmitter {
     this.clock = null;
     this.overrideTeam = undefined;
     this.card = null;
+    this.table.session?.clear();
     this.table = new Table(this);
     this.store.save("room", this.settings);
     this.changed();
@@ -462,6 +466,12 @@ export class Room extends EventEmitter {
         incomplete,
         409,
       );
+    const { tools, session } = this.table;
+    check(
+      tools.eligible(code.key) && (!session || session.eligible(code.key)),
+      "Choose an eligible recording with the right pile or year.",
+      409,
+    );
     const { outputKey } = this.player.status();
     const correction =
       this.card?.key === code.key && !expected && !this.card.turn.result;
@@ -470,6 +480,11 @@ export class Room extends EventEmitter {
       correction || this.table.replacing ? this.card : undefined;
     const team = continued ? continued.team : this.nextTeam;
     const dj = continued ? continued.dj : this.table.scanDj;
+    check(
+      !tools.stake || (tools.stake === team && this.table.canSpend(team)),
+      "The next team changed. Cancel the pending bet first.",
+      409,
+    );
     this.selecting = true;
     try {
       await this.player.select(track, "now", Boolean(expected));
@@ -491,7 +506,10 @@ export class Room extends EventEmitter {
       outputKey,
       team,
       dj,
-      initial: this.game.duration,
+      source: expected ?? { title: track.title, artist: track.artist },
+      initial: this.table.tools.stake
+        ? 5
+        : (this.table.session?.duration ?? this.game.duration),
       key: code.key,
       time: Date.now(),
       title: track.title,
@@ -530,6 +548,12 @@ export class Room extends EventEmitter {
   }
   async scan(code, user) {
     this.slots[cardSlot] = undefined;
+    this.table.tools.checkScan(code);
+    check(
+      this.table.session?.mode !== "selectors",
+      "Draw the next private pick.",
+      409,
+    );
     if (this.table.rules.completeOnly) {
       const expected = this.table.completeTrack(code.key);
       check(expected, incomplete, 409);
@@ -565,6 +589,11 @@ export class Room extends EventEmitter {
     return this.choices(code, user, query, results);
   }
   choices(code, user, query, results) {
+    check(
+      !this.table.session,
+      "No confident match. Try a different recording.",
+      409,
+    );
     check(
       !this.table.protected,
       "No confident match. Try another card or ask the host to review this one in Card library.",
@@ -806,6 +835,7 @@ export class Room extends EventEmitter {
           break;
         }
         case "buy-time":
+          check(!this.table.session, "This game uses a fixed clip.", 409);
           this.allowCards(user);
           check(this.card && this.clock, "Scan a card first.", 409);
           check(
@@ -916,6 +946,7 @@ export class Room extends EventEmitter {
           );
           if (body.id === this.settings.id) break;
           if (this.settings.mode === "cards") await this.leaveCard(body, true);
+          this.table.tools.preview = null;
           this.audition.clear();
           this.settings.id = body.id;
           this.open = false;
@@ -972,6 +1003,11 @@ export class Room extends EventEmitter {
             check(
               !this.card.turn.buzz || body.action === "pause",
               "Judge the current answer before resuming.",
+              409,
+            );
+            check(
+              !this.table.session || this.table.session.listening,
+              "Listening has ended.",
               409,
             );
             await this.clock.control(body.action);

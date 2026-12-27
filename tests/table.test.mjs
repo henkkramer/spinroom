@@ -1463,6 +1463,8 @@ test("Challenges lock listening, claims and the public answer to a single ten-se
       (e) => e.status === 400 || e.status === 403 || e.status === 409,
     );
   elapse(9999);
+  assert.equal(tv().challenge.remainingMs, 1);
+  await assert.rejects(send(host, "release"), { status: 409 });
   const results = await Promise.allSettled([
     send(two, "challenge", claim),
     send(third, "challenge", { team: "C", index: 0 }),
@@ -1472,10 +1474,9 @@ test("Challenges lock listening, claims and the public answer to a single ten-se
     ["fulfilled", "rejected"],
   );
   assert.equal(tv().challenge.claims.length, 1);
-  assert.equal(tv().challenge.remainingMs, 1);
+  assert.equal(tv().challenge.remainingMs, 0); // Last free gap was claimed.
   assert(!tv().challenge.claims[0].valid);
   assert.doesNotMatch(JSON.stringify(tv()), /Waterloo|ABBA|1974/);
-  await assert.rejects(send(host, "release"), { status: 409 });
   elapse(1);
   assert.equal(tv().challenge.phase, "closed");
   assert(state(one).board.canRelease && state().board.canRelease);

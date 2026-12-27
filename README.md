@@ -62,7 +62,13 @@ The original eight-digit code works until you change it. Afterward `host.json` h
 
 The lock next to the playback device is green and open on a host phone and closed for guests. Tap it to open **Host settings**. Enter the host PIN if prompted. **Card player layout** switches every phone in the room between **Vinyl** (clock on the record) and **Sleeve** (clock beside the record). Vinyl is the default. Changing the layout keeps the current turn, guesses, scores and remaining time. A private listening session inherits the home choice and keeps its changes separate.
 
-The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. The Spinroom button in the top left shows Classic, Timeline or Buzzer. Tap it to open the **Game menu**. Hosts can choose **Game settings** or **Invite guests** here or in **Host settings**. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
+The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. The Spinroom button in the top left shows the current game. Tap it to open the **Game menu**. Hosts can choose **Game settings** or **Invite guests** here or in **Host settings**. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
+
+## Guided setup and nine games
+
+Open **Card player → Spinroom → Game settings**. Choose **People → Game → Rules**. The room shares teams and DJs across games. Each game remembers its own rules and timers.
+
+Alongside Classic, Timeline and Buzzer, try **Close Call**, **Title Bluff**, **Beat the Clock**, **Seconds for Sale**, **Risk the Stack** or **Secret Selectors**. See the [game night guide](docs/spinroom-play-guide.md) for private voting, paper play, generation piles, team tokens, corrections and the afterparty queue.
 
 ## Team turns and timed cards
 
@@ -107,7 +113,7 @@ Turn on **Game settings → Timeline → Challenges & steals** with two or more 
 
 1. Make any optional song guess first. Choosing a gap locks the placement, pauses the recording and starts a separate ten-second countdown. Adding time, changing gaps and redrawing are now closed for this song.
 2. A rival taps one free gap on the **active team’s** timeline and spends one token. The first claim on each gap wins that space. Each team gets one claim. A neutral host or the player passing a shared phone can enter claims for rivals at the table. In **Paper timeline**, enter the printed bordering years for each placement.
-3. At zero, the active team or host flips the disc. If the year fits the original gap, that team keeps the card. Equal years count on either side. A challenger whose gap also fits still spends the token.
+3. Rivals can pass. When nobody can act or the clock reaches zero, the active team or host flips the disc. If the year fits the original gap, that team keeps the card. Equal years count on either side. A challenger whose gap also fits still spends the token.
 4. If the original team missed, the host taps the successful challenger to award the steal. Only matching claims can win. The card goes into the winner’s own timeline in year order and the usual turn rotation continues. No valid claim means no award.
 
 **Correct printed year** rechecks the original placement and the rival gaps together. If a steal becomes possible, choose the successful rival before the next deal.
@@ -319,6 +325,10 @@ node tests/rounds-browser.mjs
 BROWSER=webkit node tests/rounds-browser.mjs
 node tests/layout-browser.mjs
 BROWSER=webkit node tests/layout-browser.mjs
+node tests/games-browser.mjs
+BROWSER=webkit node tests/games-browser.mjs
+node tests/turntable-browser.mjs
+node tests/playlists-browser.mjs
 docker compose build player
 docker compose -p spinroom-check -f compose.yaml -f tests/isolated.yaml run --rm --no-deps -T player node --input-type=module - < tests/container.mjs
 ```

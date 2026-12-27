@@ -94,6 +94,7 @@ try {
   await text(tv, "Classic");
   await tvShot("classic");
   await setup();
+  await click(host, "Game");
   await click(host, "Timeline");
   await toggle("Challenges & steals");
   assert.equal(
@@ -103,11 +104,15 @@ try {
       .count(),
     0,
   );
+  await click(host, "People");
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
     await host.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
+    await click(host, "Rules");
     await host.getByLabel("Starter year " + (i + 1)).fill(i ? "1970" : "1994");
+    await click(host, "People");
   }
+  await click(host, "Rules");
   await click(host, "Save game settings");
   await click(host, "Join Blue");
   await click(guest, "Join Gold");
@@ -131,8 +136,8 @@ try {
   );
   await shot(guest, "challenge-small");
   await guest.setViewportSize({ width: 375, height: 740 });
-  await click(guest, "Claim Before 1994");
   await text(tv, "Last call for challenges");
+  await click(guest, "Claim Before 1994");
   await text(tv, "Before 1994");
   await tv.locator('.tvArc[data-direction="counterclockwise"]').waitFor();
   await tv.locator('.tvYears [aria-label="Gold · Before 1994"]').waitFor();
@@ -170,6 +175,7 @@ try {
   await tvShot("tie");
   await shot(guest, "tied-placements");
   await setup();
+  await click(host, "Rules");
   await toggle("Challenges & steals");
   await toggle("Use team tokens");
   await shot(host, "token-settings");
@@ -235,6 +241,7 @@ try {
   await host.keyboard.press("Escape");
   await host.setViewportSize({ width: 390, height: 740 });
   await setup();
+  await click(host, "Game");
   await click(host, "Buzzer");
   const singleAttempt = host.getByRole("switch", { name: "One buzz per song" });
   assert.equal(await singleAttempt.getAttribute("aria-checked"), "false");
@@ -276,6 +283,7 @@ try {
   await click(host, "Gold");
   await text(host, "Gold earns 1 point");
   await setup();
+  await click(host, "Rules");
   await toggle("One phone on the table");
   assert.equal(await singleAttempt.getAttribute("aria-checked"), "false");
   // The shared game used trust. Select voting for this separate-phone round.
@@ -308,6 +316,7 @@ try {
   await click(host, "Correct");
   await text(host, "Gold earns 1 point");
   await setup();
+  await click(host, "Game");
   await click(host, "Classic");
   await toggle("Guard the live card");
   await restart();

@@ -1,3 +1,4 @@
+import { extendedRules, special } from "./modes.mjs";
 import { check, plain } from "./util.mjs";
 import { sameRecording, words } from "./cards.mjs";
 
@@ -32,6 +33,8 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
   if (djs !== undefined) game.djs = roster(djs, "DJ");
   if (rules !== undefined) {
     check(rules && typeof rules === "object", "Choose your game rules.");
+    const options = extendedRules(game, rules);
+    if (special(rules.style)) return { ...game, rules: options };
     const {
       style,
       reveal,
@@ -100,6 +103,7 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       "Choose separate phones for opponent answers.",
     );
     game.rules = {
+      ...options,
       style,
       reveal,
       target,
@@ -231,6 +235,9 @@ export class CardClock {
       // Changing the recording invalidates the transport, but the phone
       // that buzzed still needs its independent answer deadline.
       this.close({ transportOnly: true });
+      if (this.room.table?.session?.isSale && !this.card.turn?.result)
+        this.room.table.session.void();
+      this.room.table?.tools?.refund(this.card);
       return;
     }
     if (!matches || status.state !== "playing") {
@@ -254,6 +261,7 @@ export class CardClock {
             artist: live.now?.artist,
           };
           this.close({ transportOnly: true });
+          this.room.table?.tools?.refund(this.card);
           this.issue =
             "Roon couldn’t confirm this recording. Check playback in Roon.";
           this.room.changed();
@@ -286,6 +294,7 @@ export class CardClock {
     // Transport events can arrive while a buzzer pause is still in flight.
     // A held or settled turn must never restart the listening deadline.
     if (
+      (this.room.table?.session && !this.room.table.session.listening) ||
       this.holding ||
       this.card.turn?.buzz ||
       this.card.turn?.songCheck ||
@@ -320,6 +329,7 @@ export class CardClock {
       return this.pause();
   }
   expire() {
+    this.overrun = this.since == null ? 0 : Date.now() - this.since - this.left;
     this.stop();
     if (!this.current || this.room.selecting) return;
     const status = this.room.player.status();
@@ -329,7 +339,25 @@ export class CardClock {
       return;
     }
     this.expired = true;
-    if (!this.pending) void this.pause();
+    const session = this.room.table?.session;
+    if (!this.pending) {
+      // A late pause or a seek beyond the bid invalidates this auction.
+      // Compare both the server deadline and Roon's latest play position.
+      const late = this.overrun || 0,
+        requestedAt = Date.now();
+      void this.pause().then(() => {
+        if (session && session === this.room.table?.session && this.current) {
+          if (
+            session.isSale &&
+            (late + Date.now() - requestedAt > 350 ||
+              this.room.player.status().now?.position >
+                3 + (session.price || 0) + 1)
+          )
+            session.broken = true;
+          session.expired(this);
+        }
+      });
+    }
   }
   async pause() {
     this.pending = true;
@@ -354,7 +382,9 @@ export class CardClock {
       active,
       timer: {
         seconds: this.seconds,
-        extra: this.room.game.extra ?? this.card.initial,
+        extra:
+          this.room.game.extra ??
+          (this.card.turn?.wager ? this.room.game.duration : this.card.initial),
         remainingMs: this.remaining(),
         running: this.since !== null,
         starting,
@@ -362,6 +392,8 @@ export class CardClock {
         purchases: this.purchases,
         canBuy:
           active &&
+          !this.room.table?.session &&
+          (!this.card.turn?.wager || this.card.turn.betCall) &&
           !this.card.turn?.buzz &&
           !this.card.turn?.attempt &&
           !this.card.turn?.songCheck &&
@@ -436,7 +468,9 @@ export class CardClock {
       "This listening interval has changed. Check the timer.",
       409,
     );
-    const seconds = this.room.game.extra ?? this.card.initial;
+    const seconds =
+      this.room.game.extra ??
+      (this.card.turn?.wager ? this.room.game.duration : this.card.initial);
     // Resume the same recording, never search again or restart the track.
     await this.resume(seconds);
   }

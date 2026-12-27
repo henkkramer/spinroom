@@ -79,6 +79,7 @@ try {
     await click(page, verdict);
   };
   await setup();
+  await click(host, "Game");
   await click(host, "Buzzer");
   await toggle("One phone on the table");
   const oneBuzz = host.getByRole("switch", { name: "One buzz per song" });
@@ -89,10 +90,12 @@ try {
     await host.getByRole("switch", { name: "Other teams vote" }).count(),
     0,
   );
+  await click(host, "People");
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
     await host.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
   }
+  await click(host, "Rules");
   await host.getByLabel("Winning score").fill("2");
   await click(host, "Save game settings");
   await scan(host);
@@ -115,6 +118,7 @@ try {
   await click(host, "Start rematch");
   await button(host, "Scan a card").waitFor();
   await setup();
+  await click(host, "Rules");
   assert.equal(await oneBuzz.getAttribute("aria-checked"), "false");
   await toggle("One phone on the table");
   const voting = host.getByRole("switch", { name: "Other teams vote" });
@@ -136,6 +140,7 @@ try {
     .getByRole("dialog")
     .getByRole("button", { name: /^Game settings/ })
     .click();
+  await click(b, "Rules");
   await b.getByLabel("First listen").selectOption("60");
   const save = b.waitForResponse((r) => r.url().endsWith("/api/game"));
   await click(b, "Save game settings");
@@ -189,19 +194,24 @@ try {
   await text(host, "Song voided · No point");
   assert(!(await host.locator("body").innerText()).includes("Bad Guy"));
   await setup();
+  await click(host, "Game");
   await click(host, "Timeline");
   await host.getByLabel("First listen").selectOption("45");
   await host.getByLabel("Extra time").selectOption("5");
+  await click(host, "People");
   await click(host, "Add DJ");
   await host.getByLabel("DJ 1", { exact: true }).fill("Sam");
+  await click(host, "Game");
   await click(host, "Buzzer");
   assert.equal(await host.getByLabel("First listen").inputValue(), "60");
   assert.equal(await host.getByLabel("Extra time").inputValue(), "");
   assert.equal(await voting.getAttribute("aria-checked"), "false");
+  await click(host, "People");
   assert.equal(
     await host.getByLabel("DJ 1", { exact: true }).inputValue(),
     "Sam",
   );
+  await click(host, "Game");
   await click(host, "Timeline");
   assert.equal(await host.getByLabel("First listen").inputValue(), "45");
   await restart();
@@ -228,15 +238,19 @@ try {
   await click(host, "Switch speaker");
   await button(host, "Scan next card").waitFor();
   await setup();
+  await click(host, "Rules");
   assert.equal(await host.getByLabel("First listen").inputValue(), "45");
+  await click(host, "Game");
   await click(host, "Buzzer");
   assert.equal(await host.getByLabel("First listen").inputValue(), "60");
   assert.equal(await host.getByLabel("Extra time").inputValue(), "");
   assert.equal(await voting.getAttribute("aria-checked"), "false");
+  await click(host, "People");
   assert.equal(
     await host.getByLabel("DJ 1", { exact: true }).inputValue(),
     "Sam",
   );
+  await click(host, "Game");
   await click(host, "Timeline");
   assert.equal(await host.getByLabel("Extra time").inputValue(), "5");
   await toggle("Paper timeline");

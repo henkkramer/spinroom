@@ -8,6 +8,18 @@ export function Scores({ room, notify }: Props) {
   const board = room.board;
   const rules = room.game?.rules ?? initialRules;
   if (!board?.scores.length || rules.style === "classic") return null;
+  if (board.session)
+    return (
+      <section className="scores">
+        <h2>{board.winner ? "Final scores" : "Scores"}</h2>
+        {board.scores.map((s) => (
+          <div className="scoreLine" key={s.team}>
+            <strong>{s.team}</strong>
+            <b>{s.count}</b>
+          </div>
+        ))}
+      </section>
+    );
   const current = board.result ? room.nextTeam : room.team || room.nextTeam;
   const timeline = rules.style === "timeline";
   return (
@@ -15,7 +27,11 @@ export function Scores({ room, notify }: Props) {
       <div className="scoreHeader">
         <h2>
           <Trophy size={21} />
-          {board.winner ? board.winner + " wins!" : "First to " + rules.target}
+          {rules.coop
+            ? "Together · " + board.tools?.lives + " lives"
+            : board.winner
+              ? board.winner + " wins!"
+              : "First to " + rules.target}
         </h2>
         {!room.round &&
           timeline &&
@@ -37,7 +53,7 @@ export function Scores({ room, notify }: Props) {
           )}
       </div>
       <div className="scoreGrid">
-        {board.scores.map((s, i) => (
+        {board.scores.slice(0, rules.coop ? 1 : undefined).map((s, i) => (
           <article
             key={s.team}
             className={
@@ -50,8 +66,8 @@ export function Scores({ room, notify }: Props) {
           >
             <div className="scoreLine">
               <strong>
-                {s.team.length > 8 ? "#" + (i + 1) + " " : ""}
-                {s.team}
+                {!rules.coop && s.team.length > 8 ? "#" + (i + 1) + " " : ""}
+                {rules.coop ? "Together" : s.team}
               </strong>
               <b>
                 {s.count} <small>/ {rules.target}</small>

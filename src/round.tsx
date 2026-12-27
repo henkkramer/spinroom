@@ -220,6 +220,31 @@ export function Transport({
               : "";
   return (
     <>
+      {b.tools?.wager &&
+        !b.tools.betCall &&
+        !b.released &&
+        !b.challenge &&
+        (b.canAnswer || room.host) &&
+        timer.remainingMs === 0 && (
+          <div className="playRow">
+            <button
+              className="light"
+              onClick={() =>
+                send("table-tool", { op: "bet-call", answered: false })
+              }
+            >
+              No answer
+            </button>
+            <button
+              className="go"
+              onClick={() =>
+                send("table-tool", { op: "bet-call", answered: true })
+              }
+            >
+              Answered in 5s
+            </button>
+          </div>
+        )}
       <div
         className="transportRow"
         role="group"
@@ -342,17 +367,18 @@ export function Placement({ room, send, pending }: Props) {
         <WandSparkles /> Joker ready · Flip to place automatically
       </div>
     );
-  const joker = tokens != null && (
-    <button
-      type="button"
-      className="joker"
-      aria-label="Joker for 3 tokens"
-      disabled={!b.canJoker || pending}
-      onClick={() => show("joker")}
-    >
-      <WandSparkles /> Joker · 3 <Coins />
-    </button>
-  );
+  const joker = !room.game?.rules?.trade &&
+    (tokens != null || room.game?.rules?.physical) && (
+      <button
+        type="button"
+        className="joker"
+        aria-label="Joker for 3 tokens"
+        disabled={!b.canJoker || pending}
+        onClick={() => show("joker")}
+      >
+        <WandSparkles /> Joker · 3 <Coins />
+      </button>
+    );
   return (
     <section className="placement">
       {challenges && (
@@ -497,7 +523,7 @@ export function ChallengePanel({ room, pending, send }: Props) {
     .map((t) => t.year)
     .filter((y): y is number => !!y);
   const paper = room.game?.rules?.paper;
-  const tracked = room.game?.rules?.tokens;
+  const tracked = room.game?.rules?.tokens && !room.game?.rules.physical;
   const balance = (name?: string) =>
     b.scores.find((s) => s.team === name)?.tokens;
   const awarded = c.phase === "award";
@@ -574,6 +600,14 @@ export function ChallengePanel({ room, pending, send }: Props) {
                 : "Pay at the table."}
             </p>
           )}
+          <button
+            type="button"
+            className="soft rivalPass"
+            disabled={!team || pending}
+            onClick={() => send("table-tool", { op: "pass", team })}
+          >
+            Pass{team ? " · " + team : ""}
+          </button>
           {paper ? (
             <form
               className="paperClaim"
@@ -657,6 +691,13 @@ export function ChallengePanel({ room, pending, send }: Props) {
                   ? "All available claims are in. Wait for the countdown."
                   : "Rivals have ten seconds to claim a free gap."}
         </p>
+      )}
+      {c.phase === "closed" && c.claims.some((v) => v.team === b.mine) && (
+        <small>
+          {tracked
+            ? "Gap reserved. 1 token spent."
+            : "Gap reserved. Spend one token at the table."}
+        </small>
       )}
       {(!selecting || paper) && c.claims.length > 0 && (
         <div className="claimList">
@@ -821,16 +862,29 @@ export function SongCheck({ room, pending, send }: Props) {
       <p>
         {!b.canCheckSong
           ? "Waiting for " + room.team + " or the host."
-          : balance === 5
-            ? "Already at 5 tokens. Placement scores separately."
-            : "Correct earns 1 token. Placement scores separately."}
+          : b.tools?.wager
+            ? b.tools.betCall === "missed"
+              ? "The bet was missed. Continue to score the placement."
+              : "Correct returns the stake plus a token, up to 5."
+            : balance === 5
+              ? "Already at 5 tokens. Placement scores separately."
+              : "Correct earns 1 token. Placement scores separately."}
       </p>
-      {b.canCheckSong && (
-        <DecisionButtons
-          confirm={false}
-          pending={pending}
-          decide={(correct) => send("check-song", { correct })}
-        />
+      {b.canCheckSong && b.tools?.betCall === "missed" ? (
+        <button
+          className="go"
+          onClick={() => send("check-song", { correct: false })}
+        >
+          Score placement
+        </button>
+      ) : (
+        b.canCheckSong && (
+          <DecisionButtons
+            confirm={false}
+            pending={pending}
+            decide={(correct) => send("check-song", { correct })}
+          />
+        )
       )}
     </div>
   );

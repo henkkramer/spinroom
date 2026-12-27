@@ -65,6 +65,7 @@ export function openChallenges(room) {
   const challenge = (card.turn.challenge = {
     until: Date.now() + seconds * 1000,
     claims: [],
+    passes: [],
   });
   // The timer only wakes connected displays. Every action checks the deadline
   // itself, including when a phone reconnects or a timeout callback runs late.
@@ -76,6 +77,7 @@ export function openChallenges(room) {
   }
   challenge.timer = setTimeout(notify, seconds * 1000).unref();
   void clock.pauseForFlip();
+  closeIfDone(room.table);
 }
 
 export function isOpen(turn) {
@@ -101,6 +103,7 @@ function availableTeams(table, user) {
       team !== card.team &&
       table.canSpend(team) &&
       (proxy || (!table.rules.pass && mine === team)) &&
+      !card.turn.challenge.passes.includes(team) &&
       !card.turn.challenge.claims.some((c) => c.team === team),
   );
 }
@@ -141,8 +144,36 @@ export function reserve(table, user, body) {
       );
     }
   }
-  table.spend(body.team);
+  table.tools.cost(body.team, 1, "Challenge");
   turn.challenge.claims.push({ team: body.team, ...choice });
+  closeIfDone(table);
+}
+export function decline(table, user, body) {
+  const { turn } = table.room.card ?? {};
+  check(
+    isOpen(turn) && availableTeams(table, user).includes(body.team),
+    "Choose an eligible rival.",
+    403,
+  );
+  turn.challenge.passes.push(body.team);
+  closeIfDone(table);
+}
+function closeIfDone(table) {
+  const { turn, team } = table.room.card,
+    c = turn.challenge;
+  if (
+    table.room.game.teams.every(
+      (n) =>
+        n === team ||
+        !table.canSpend(n) ||
+        c.passes.includes(n) ||
+        c.claims.some((x) => x.team === n),
+    ) ||
+    (!table.rules.paper && c.claims.length >= table.records.get(team).length)
+  ) {
+    c.until = Date.now();
+    clearTimeout(c.timer);
+  }
 }
 
 export function winners(turn, date) {
@@ -162,6 +193,7 @@ export function challengeView(table, user, screen) {
       (team) =>
         team === card.team ||
         !table.canSpend(team) ||
+        challenge.passes.includes(team) ||
         challenge.claims.some((claim) => claim.team === team),
     ) ||
     (!table.rules.paper &&
@@ -179,6 +211,7 @@ export function challengeView(table, user, screen) {
     seconds,
     remainingMs,
     full,
+    ...(challenge.passes.length ? { passes: challenge.passes } : {}),
     claims: challenge.claims.map((c) => ({
       ...c,
       ...(date ? { valid: fits(c.gap, date) } : {}),

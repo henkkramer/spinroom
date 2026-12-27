@@ -55,7 +55,14 @@ export function CardFace({
   );
   const length = challenge?.seconds ?? (asking ? c?.seconds : timer?.seconds);
   const progress = length ? Math.min(1, remaining / (length * 1000)) : 1;
-  const display = length ? clock(Math.ceil(remaining / 1000)) : "Full song";
+  const display =
+    board.session && !room.round
+      ? "Ready"
+      : board.session?.bank != null && board.result
+        ? clock(Math.ceil(board.session.bank / 1000))
+        : length
+          ? clock(Math.ceil(remaining / 1000))
+          : "Full song";
   const normal =
     !board.result && !board.buzz && room.active && room.state === "playing";
   const title = challenge
