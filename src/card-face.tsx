@@ -38,37 +38,49 @@ export function CardFace({
   const timer = room.timer;
   const c = board.contest;
   const phase = c?.phase;
-  const asking = phase === "answer" || phase === "confirm";
+  const challenge =
+    board.challenge && !board.released ? board.challenge : undefined;
+  const asking = phase === "answer" || phase === "confirm" || !!challenge;
   const buzz = room.game?.rules?.style === "buzz";
   const remaining = useClock(
-    asking ? c : timer,
-    (asking ? c?.remainingMs : timer?.remainingMs) ?? 0,
-    asking ? phase === "answer" : !!timer?.running,
+    challenge ?? (asking ? c : timer),
+    challenge?.remainingMs ??
+      (asking ? c?.remainingMs : timer?.remainingMs) ??
+      0,
+    challenge
+      ? challenge.phase === "open"
+      : asking
+        ? phase === "answer"
+        : !!timer?.running,
   );
-  const length = asking ? c?.seconds : timer?.seconds;
+  const length = challenge?.seconds ?? (asking ? c?.seconds : timer?.seconds);
   const progress = length ? Math.min(1, remaining / (length * 1000)) : 1;
   const display = length ? clock(Math.ceil(remaining / 1000)) : "Full song";
   const normal =
     !board.result && !board.buzz && room.active && room.state === "playing";
-  const title = board.result
-    ? "Turn complete"
-    : phase === "confirm"
-      ? "Time’s up"
-      : phase === "answer"
-        ? c?.own
-          ? "Say your answer"
-          : board.buzz + " buzzed"
-        : board.buzz
-          ? "Checking answer"
-          : timer?.starting
-            ? "Starting…"
-            : timer?.pending
-              ? "Pausing…"
-              : timer?.canBuy || (length && remaining <= 0)
-                ? "Time’s up"
-                : normal
-                  ? "Listening"
-                  : (idleTitle ?? "Paused");
+  const title = challenge
+    ? remaining > 0
+      ? "Last call"
+      : "Challenges closed"
+    : board.result
+      ? "Turn complete"
+      : phase === "confirm"
+        ? "Time’s up"
+        : phase === "answer"
+          ? c?.own
+            ? "Say your answer"
+            : board.buzz + " buzzed"
+          : board.buzz
+            ? "Checking answer"
+            : timer?.starting
+              ? "Starting…"
+              : timer?.pending
+                ? "Pausing…"
+                : timer?.canBuy || (length && remaining <= 0)
+                  ? "Time’s up"
+                  : normal
+                    ? "Listening"
+                    : (idleTitle ?? "Paused");
   const icon = board.peek ? (
     <Eye />
   ) : flip ? (

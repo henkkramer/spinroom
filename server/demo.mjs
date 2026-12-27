@@ -94,6 +94,46 @@ export class Demo extends EventEmitter {
       canNext: this.queue.length > 0,
     };
   }
+  async playlists() {
+    return {
+      lists: [
+        { id: "sample-pop", name: "Dance floor", detail: "3 tracks" },
+        { id: "sample-soul", name: "Sunday favourites", detail: "3 tracks" },
+      ],
+      ambiguous: 0,
+    };
+  }
+  async playlistReader(id) {
+    const sample =
+      id === "sample-pop"
+        ? [
+            [18, 1974],
+            [0, 2011],
+            [11, 2019],
+          ]
+        : [
+            [18, 1974],
+            [12, 1967],
+            [10, 1978],
+          ];
+    return async () => ({
+      tracks: sample.map(([index, year], offset) => ({
+        ...songs[index],
+        offset,
+        year,
+      })),
+      skipped: 0,
+      next: 3,
+      done: true,
+    });
+  }
+  async playlistTrack(track) {
+    const result = songs.find(
+      (t) => t.title === track.title && t.artist === track.artist,
+    );
+    check(result, "Refresh the playlist.", 409);
+    return result;
+  }
   async search(query, slot, profile) {
     if (profile) await this.selectProfile(profile);
     const normalize = (s) => s.toLowerCase().replace(/&/g, "and");

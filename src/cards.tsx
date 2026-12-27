@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Coins,
   Dices,
   ImagePlus,
   Link2,
@@ -24,6 +25,7 @@ import {
   api,
   message,
   initialRules,
+  oneBuzzPerSong,
   type Room,
   type Track,
   type Choices,
@@ -35,6 +37,9 @@ import {
   useTurn,
   TurnFace,
   Placement,
+  PlacementResult,
+  ChallengePanel,
+  SongCheck,
   Guess,
   Buzzer,
   Transport,
@@ -257,8 +262,11 @@ export function Cards({
   const handoff =
     done && !replacing && rules.pass && !board.winner && !board.handoff;
   const scanDj = room.round && !done ? board.nextDj : board.dj;
-  const protectedPlay =
-    rules.reveal !== "private" || rules.guard || buzz || timeline;
+  const linksAllowed =
+    rules.style === "classic" &&
+    rules.reveal === "private" &&
+    !rules.guard &&
+    !rules.completeOnly;
   const busy = room.busy || waiting;
   const shared = buzz && !!rules.shared;
   const missing = board.missingStarters?.length || 0;
@@ -266,6 +274,8 @@ export function Cards({
   const waitingForTeams = buzz && !shared && (board.joined?.length ?? 0) < 2;
   const canScan = (room.host || !!room.guestScans) && board.canDeal;
   const turn = done ? room.nextTeam : (room.team ?? room.nextTeam);
+  const turnTokens = board.scores.find((s) => s.team === turn)?.tokens;
+  const checkingSong = board.songCheck === "pending";
   const team = shared
     ? "Table"
     : buzz
@@ -291,7 +301,12 @@ export function Cards({
   const autoTeam = board.needsTeam && !modal && !dialogOpen && !busy;
   const layout = room.layout === "sleeve" ? "style-b" : "style-a";
   const withGaps =
-    active && timeline && !rules.paper && board.canAnswer && !board.gap;
+    active &&
+    timeline &&
+    !rules.paper &&
+    board.canAnswer &&
+    !board.gap &&
+    !board.joker;
   const unlocked = canScan && room.zone && !busy;
   const mine = board.mine;
   const menu = (action: () => void) => () => {
@@ -326,7 +341,7 @@ export function Cards({
     setError("");
     setChoices(undefined);
     setModal((m) => (m === "scan" || m === "link" ? "" : m));
-  }, [room.round, canScan, room.zone]);
+  }, [room.round, canScan, room.zone, linksAllowed]);
   async function scan(code: string) {
     setLast(code);
     setModal("");
@@ -395,7 +410,7 @@ export function Cards({
             </button>
           )}
           {last &&
-            !protectedPlay &&
+            linksAllowed &&
             canScan &&
             room.round &&
             room.round === ownRound &&
@@ -407,7 +422,9 @@ export function Cards({
           {active &&
             !done &&
             rules.guard &&
+            !rules.tokens &&
             !board.buzz &&
+            !board.challenge &&
             !board.attempt &&
             !board.released && (
               <button
@@ -422,6 +439,8 @@ export function Cards({
             !done &&
             timeline &&
             rules.paper &&
+            !rules.challenges &&
+            !board.joker &&
             !board.gap &&
             !board.released && (
               <button
@@ -489,16 +508,31 @@ export function Cards({
             : online
               ? ""
               : "Waiting for Roon. "}
-        {buzz
-          ? shared
-            ? " Tap first, answer out loud, then check privately. Choose the scoring team after Correct. Track misses at the table."
-            : rules.voting === false
-              ? " The buzzing player checks the answer. Correct scores immediately."
-              : " Say the answer aloud, then tap the disc. Other teams vote on correct claims. The host breaks ties."
-          : timeline
-            ? " Choose a gap, then the active team or host flips to score. Equal years fit either side. Only the gap earns a point."
-            : " Finish your guess before tapping the disc."}{" "}
-        Extra time and redraws cost one physical token each.
+        {buzz ? (
+          <>
+            {oneBuzzPerSong(rules)
+              ? " One buzz per song. Flip to reveal for everyone. Incorrect ends the song."
+              : " Check privately. Incorrect lets the other players keep listening."}
+            {shared
+              ? " After Correct, pick the scoring team."
+              : rules.voting === false
+                ? " Any player or the host can mark the answer. First tap counts."
+                : " Other teams vote on correct claims. The host breaks ties."}
+          </>
+        ) : timeline ? (
+          <>
+            {rules.challenges
+              ? " Placing gives rivals ten seconds to reserve a gap. Flip when time is up. Ties go to the original team."
+              : " Choose a gap, then the active team or host flips. Equal years fit either side."}
+            {rules.tokens
+              ? " A correct placement earns a card. Name the artist and title for one token, up to five. Challenges and redraws cost one. A Joker places the song correctly for three."
+              : " Challenges and redraws cost one physical token."}{" "}
+            Extra time is free if the table agrees.
+          </>
+        ) : (
+          " Finish your guess before tapping the disc."
+        )}{" "}
+        {!timeline && "Extra time and redraws cost one physical token each."}
       </p>
     </>
   );
@@ -528,7 +562,7 @@ export function Cards({
       </button>
       {board.readyCards === 0 && room.host && !room.onDevice ? (
         <a className="light packLink" href="/?admin=1&panel=matches&packs=1">
-          Choose packs
+          Choose songs
         </a>
       ) : (
         <button
@@ -542,13 +576,16 @@ export function Cards({
       )}
     </div>
   ) : null;
-  const outcome = board.awarded
-    ? board.awarded + (buzz ? " earns 1 point" : " won the card")
-    : board.result === "void"
-      ? "Song voided · No point"
-      : board.result === "missed"
-        ? "No point this turn"
-        : "Turn complete";
+  const outcome =
+    board.result === "stolen"
+      ? board.awarded + " stole the card"
+      : board.awarded
+        ? board.awarded + (buzz ? " earns 1 point" : " won the card")
+        : board.result === "void"
+          ? "Song voided · No point"
+          : board.result === "missed"
+            ? "No point this turn"
+            : "Turn complete";
   const scored = board.answer?.year;
   return (
     <>
@@ -557,7 +594,10 @@ export function Cards({
           className={
             "phone " +
             layout +
-            (withGaps ? " hasGaps" : "") +
+            (withGaps || (board.challenge && !done && !board.released)
+              ? " hasGaps"
+              : "") +
+            (board.challenge ? " challenged" : "") +
             (buzz ? " buzz" : "") +
             (done ? " settled" : "")
           }
@@ -654,6 +694,14 @@ export function Cards({
                       ? board.scores.length + " teams"
                       : board.scores.map((s) => s.count).join(" – ")}
                   </span>
+                  {turnTokens != null && (
+                    <span
+                      className="tokenBalance"
+                      aria-label={turn + " has " + turnTokens + " tokens"}
+                    >
+                      <Coins /> {turnTokens}/5
+                    </span>
+                  )}
                   <ChevronRight />
                 </button>
               ) : room.onDevice && endDevice ? (
@@ -730,7 +778,20 @@ export function Cards({
             )}
             {active && !done && (
               <>
-                <Transport {...props} redraw={() => setModal("redraw")} />
+                {!board.challenge && !board.songCheck && (
+                  <Transport {...props} redraw={() => setModal("redraw")} />
+                )}
+                {(board.challenge || board.songCheck) &&
+                  room.timer?.issue &&
+                  room.host &&
+                  room.state === "playing" && (
+                    <button
+                      className="soft"
+                      onClick={() => send("control", { action: "pause" })}
+                    >
+                      Retry pause
+                    </button>
+                  )}
                 {room.timer?.issue && <ErrorNote text={room.timer.issue} />}
                 {board.redraws ? (
                   <small className="redraws">
@@ -738,13 +799,22 @@ export function Cards({
                     this turn
                   </small>
                 ) : null}
-                {timeline && <Placement {...props} key={room.round} />}
-                {board.gap && !board.canAnswer && (
-                  <div className="pickSummary">
-                    <LockKeyhole />
-                    Placed <strong>{gapLabel(board.gap)}</strong>
-                  </div>
+                {timeline && !board.challenge && (
+                  <Placement {...props} key={room.round} />
                 )}
+                {board.challenge &&
+                  (!board.released || board.challenge.phase === "award") && (
+                    <ChallengePanel {...props} key={room.round} />
+                  )}
+                {board.gap &&
+                  !board.canAnswer &&
+                  !board.challenge &&
+                  !checkingSong && (
+                    <div className="pickSummary">
+                      <LockKeyhole />
+                      Placed <strong>{gapLabel(board.gap)}</strong>
+                    </div>
+                  )}
                 {ready?.playing &&
                   !board.tapped &&
                   !board.guess &&
@@ -758,14 +828,15 @@ export function Cards({
             {active && done && (
               <div className="resultBox" role="status">
                 <h3>{board.winner ? board.winner + " wins!" : outcome}</h3>
-                {board.gap && scored && !board.peek && (
-                  <p>
-                    {gapLabel(board.gap)} · {scored}
-                    {scored === board.gap.before || scored === board.gap.after
-                      ? " counts on either side"
-                      : board.awarded
-                        ? " fits"
-                        : " falls outside the gap"}
+                <PlacementResult room={room} />
+                {board.songCheck && (
+                  <p className="tokenOutcome">
+                    <Coins /> {room.team} ·{" "}
+                    {board.songCheck === "earned"
+                      ? "+1 token"
+                      : board.songCheck === "full"
+                        ? "Correct · Already at 5 tokens"
+                        : "No token earned"}
                   </p>
                 )}
               </div>
@@ -785,7 +856,7 @@ export function Cards({
                   <RotateCcw />
                   Retry
                 </button>
-                {last && !protectedPlay && (room.host || choices) && (
+                {last && linksAllowed && (room.host || choices) && (
                   <button className="soft" onClick={() => setModal("link")}>
                     Link manually
                   </button>
@@ -795,8 +866,12 @@ export function Cards({
             <div className="lower">
               {active &&
                 !done &&
+                (!board.challenge ||
+                  (board.released && board.challenge.phase !== "award")) &&
                 (buzz ? (
                   <Buzzer {...props} />
+                ) : checkingSong ? (
+                  <SongCheck {...props} />
                 ) : board.released && timeline ? (
                   room.host ? (
                     <PaperScore {...props} key={room.round} />
@@ -903,7 +978,7 @@ export function Cards({
                         play.{" "}
                         {!room.onDevice && (
                           <a href="/?admin=1&panel=matches&packs=1">
-                            Choose packs
+                            Choose songs
                           </a>
                         )}
                       </small>
@@ -932,18 +1007,22 @@ export function Cards({
                 ))}
               {unlocked && board.readyCards === 0 && (
                 <p className="readyNote" role="status">
-                  {timeline
-                    ? "No matches with years yet."
-                    : "No matched songs yet."}{" "}
+                  {rules.completeOnly
+                    ? "No complete cards to draw."
+                    : timeline
+                      ? "No matches with years yet."
+                      : "No matched songs yet."}{" "}
                   {room.host && !room.onDevice
-                    ? "Scan or set up packs."
+                    ? rules.completeOnly
+                      ? "Check recordings and years in Card library."
+                      : "Scan or choose packs and playlists."
                     : "Scan or ask the host."}
                 </p>
               )}
               {unlocked && !!board.readyCards && !active && (
                 <small className="readyNote">
-                  {board.readyCards} {board.readyCards === 1 ? "card" : "cards"}{" "}
-                  ready to draw
+                  {board.readyCards} {rules.completeOnly && "complete "}
+                  {board.readyCards === 1 ? "card" : "cards"} ready to draw
                 </small>
               )}
               {deal}
@@ -1044,8 +1123,12 @@ export function Cards({
         >
           <div className="stack">
             <p>
-              Pay one physical token to stop this song and draw a replacement
-              for the same turn.
+              {rules.tokens
+                ? "Spend 1 token from " + room.team + "’s balance"
+                : "Pay one physical token"}{" "}
+              to stop this song and draw a replacement for the same turn.
+              {rules.tokens &&
+                " Tokens remaining after redraw · " + ((turnTokens ?? 1) - 1)}
             </p>
             <button
               className="primary"
@@ -1256,7 +1339,7 @@ export function Cards({
           </div>
         </Modal>
       )}
-      {canScan && modal === "link" && (
+      {linksAllowed && canScan && modal === "link" && (
         <Request
           demo={room.demo}
           close={() => setModal("")}

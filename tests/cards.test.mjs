@@ -231,3 +231,40 @@ test("Transport can show a verified subset of Browse credits with extra performe
   assert(match("Band / Guest / Singer"));
   assert(!match("Singer / Guest"));
 });
+
+test("playlist-only shorter credits require matching artwork, the selected title and complete names", () => {
+  const title = "Test song";
+  const card = {
+    title,
+    artist: "Writer, First Singer, Second Singer",
+    credits: "Writer, First Singer, Second Singer",
+    imageKey: "cover",
+    fromPlaylist: true,
+  };
+  const plays = (artist, image = "cover", name = title) =>
+    sameRecording(card, { title: name, artist }, image);
+  assert(plays("Second Singer"));
+  assert(plays("First Singer"));
+  assert(plays("First Singer / Second Singer"));
+  assert(!plays("Second Singer", ""));
+  assert(!plays("Second Singer", "other"));
+  assert(!plays("Second Singer", "cover", "Another song"));
+  assert(!plays("Singer"));
+  assert(!plays("First Singer / Stranger"));
+  assert(!plays("First Singer & Second Singer", "other"));
+  assert(!plays("First Singer / Second Singer", "other"));
+  assert(
+    !sameRecording(
+      { ...card, fromPlaylist: false },
+      { title, artist: "Second Singer" },
+      "cover",
+    ),
+  );
+  assert(
+    !sameRecording(
+      { ...card, fromPlaylist: false, artist: "First Singer" },
+      { title, artist: "Second Singer" },
+      "cover",
+    ),
+  );
+});

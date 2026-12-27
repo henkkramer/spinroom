@@ -1,22 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import {
-  Coins,
-  Headphones,
-  Plus,
-  Repeat2,
-  Timer,
-  Trash2,
-  Users,
-} from "lucide-react";
+import { Headphones, Plus, Repeat2, Timer, Trash2, Users } from "lucide-react";
 import {
   api,
-  clock,
   message,
   type Game,
   initialRules,
+  oneBuzzPerSong,
   type Rules,
   type Room,
-  type CardTimer,
 } from "./api";
 
 const intervals = [5, 10, 15, 20, 30, 45, 60, 0];
@@ -58,6 +49,7 @@ export function GameForm({
     }),
   );
   const buzz = rules.style === "buzz";
+  const oneBuzz = oneBuzzPerSong(rules);
   const timeline = rules.style === "timeline";
   const guardedClassic =
     rules.style === "classic" &&
@@ -66,30 +58,53 @@ export function GameForm({
     rules.style !== "classic" || rules.pass || rules.reveal !== "private";
   const toggle = (
     key:
-      "pass" | "guard" | "letters" | "redraw" | "shared" | "voting" | "paper",
+      | "pass"
+      | "guard"
+      | "letters"
+      | "redraw"
+      | "shared"
+      | "oneBuzz"
+      | "voting"
+      | "paper"
+      | "tokens"
+      | "completeOnly"
+      | "challenges",
     label: string,
     forced = false,
-  ) => (
-    <button
-      type="button"
-      className="zoneRow"
-      role="switch"
-      aria-checked={forced || !!rules[key]}
-      disabled={forced}
-      onClick={() =>
-        setRules({
-          ...rules,
-          [key]: !rules[key],
-          ...(key === "pass" && rules.reveal === "opponents"
-            ? { reveal: "together" as const }
-            : {}),
-        })
-      }
-    >
-      {label}
-      <span className={"toggle " + (forced || rules[key] ? "on" : "")} />
-    </button>
-  );
+  ) => {
+    const checked = forced || (key === "oneBuzz" ? oneBuzz : !!rules[key]);
+    return (
+      <button
+        type="button"
+        className="zoneRow"
+        role="switch"
+        aria-checked={checked}
+        aria-describedby={
+          key === "completeOnly"
+            ? "completeHint"
+            : key === "oneBuzz"
+              ? "oneBuzzHint"
+              : key === "tokens"
+                ? "tokensHint"
+                : undefined
+        }
+        disabled={forced}
+        onClick={() =>
+          setRules({
+            ...rules,
+            [key]: !checked,
+            ...((key === "pass" || key === "challenges") &&
+            rules.reveal === "opponents"
+              ? { reveal: "together" as const }
+              : {}),
+          })
+        }
+      >
+        {label}
+        <span className={"toggle " + (checked ? "on" : "")} />
+      </button>
+    );
+  };
   const [rotate, setRotate] = useState(game.rotate);
   const [duration, setDuration] = useState(game.duration);
   const [extra, setExtra] = useState(game.extra);
@@ -98,6 +113,30 @@ export function GameForm({
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const list = useRef<HTMLDivElement>(null);
+  const draft = { rules, target, rotate, duration, extra };
+  const drafts = useRef<Partial<Record<Rules["style"], typeof draft>>>({});
+  function chooseStyle(style: Rules["style"]) {
+    if (style === rules.style) return;
+    drafts.current[rules.style] = draft;
+    const editing = drafts.current[style];
+    const savedGame = room.gameDefaults?.[style];
+    const setup = editing ?? savedGame;
+    const preferences: Rules = setup
+      ? { ...initialRules, voting: true, ...setup.rules, style }
+      : {
+          ...initialRules,
+          style,
+          voting: true,
+          guard: style !== "classic",
+          reveal: style === "classic" ? "private" : "together",
+        };
+    setRules(preferences);
+    setTarget(editing?.target ?? (setup ? String(preferences.target) : target));
+    setRotate(setup?.rotate ?? rotate);
+    setDuration(setup?.duration ?? duration);
+    setExtra(setup ? setup.extra : extra);
+    setError("");
+  }
   useEffect(() => {
     if (!focusStarters) return;
     const frame = requestAnimationFrame(() => {
@@ -186,15 +225,7 @@ export function GameForm({
               type="button"
               key={style}
               aria-pressed={rules.style === style}
-              onClick={() =>
-                setRules({
-                  ...rules,
-                  style,
-                  pass: style === "buzz" ? false : rules.pass,
-                  reveal: style === "classic" ? "private" : "together",
-                  guard: style !== "classic",
-                })
-              }
+              onClick={() => chooseStyle(style)}
             >
               {style === "buzz"
                 ? "Buzzer"
@@ -206,17 +237,48 @@ export function GameForm({
         </div>
         <small>
           {buzz
-            ? "Buzz first, say the answer aloud and tap the record to check privately."
+            ? "Buzz first, say your answer aloud, then tap the record to check it."
             : timeline
               ? "Lock a gap. The active team or host flips the record to score. Equal years fit on either side."
               : "Scan or draw songs and guess at your own pace."}
         </small>
+        {toggle("completeOnly", "Complete cards only")}
+        <small id="completeHint">
+          Scans and draws require a title, artist, recording and year. Suggested
+          years and the top Roon match for songs under review count.
+          {room.board?.completeCards != null && (
+            <>
+              <br />
+              <strong>
+                {room.board.completeCards.toLocaleString()} complete{" "}
+                {room.board.completeCards === 1 ? "card" : "cards"} in your draw
+                selection.
+              </strong>
+            </>
+          )}
+        </small>
         {timeline && (
           <>
+            {toggle("tokens", "Use team tokens")}
+            <small id="tokensHint">
+              Start with 2 tokens per team and hold up to 5. Name the artist and
+              title for 1 token, even if the year misses. A challenge or redraw
+              costs 1. Spend 3 on a Joker to place the card automatically.
+            </small>
+            {toggle("challenges", "Challenges & steals")}
+            <small>
+              {rules.challenges
+                ? "Placing locks the gap and pauses the song. Rivals get 10 seconds to claim a free gap with one " +
+                  (rules.tokens ? "team" : "physical") +
+                  " token. The host awards a successful steal."
+                : "Give other teams 10 seconds to challenge a placement for one token."}
+            </small>
             {toggle("paper", "Paper timeline")}
             <small>
               {rules.paper
-                ? "Use physical timelines. Enter the bordering years, or ask the host to judge a paper turn."
+                ? rules.challenges
+                  ? "Use the printed borders for each placement, including the rival gaps."
+                  : "Use physical timelines. Enter the bordering years, or ask the host to judge a paper turn."
                 : "Enter starter years below or deal them before the first song. Choose a gap to score. Song guesses are optional."}
             </small>
           </>
@@ -226,9 +288,8 @@ export function GameForm({
             {toggle("shared", "One phone on the table")}
             {rules.shared ? (
               <small>
-                The scanning phone is the buzzer. After Correct, pick the
-                scoring team. A miss resumes the song immediately. Track who is
-                out at the table.
+                Use the scanning phone as the buzzer. After Correct, choose the
+                team that earns the point.
               </small>
             ) : (
               <>
@@ -236,11 +297,18 @@ export function GameForm({
                 <small>
                   {rules.voting
                     ? "Each other team votes once. The host breaks ties."
-                    : "Trust the buzzer. Correct awards the point immediately."}{" "}
+                    : "Any player or the host can mark the answer. The first verdict counts."}{" "}
                   Join at least two teams on separate phones.
                 </small>
               </>
             )}
+            {toggle("oneBuzz", "One buzz per song")}
+            <small id="oneBuzzHint">
+              {oneBuzz
+                ? "Flip to reveal on the TV and all phones. A wrong or late answer ends the song without a point."
+                : "Only the buzzer sees the answer. Incorrect resumes the song for the others."}
+              {!oneBuzz && rules.shared && " Track who is out at the table."}
+            </small>
             <label className="profileChoice turnChoice">
               Answer time
               <select
@@ -254,8 +322,9 @@ export function GameForm({
                 <option value="10">10 seconds</option>
               </select>
               <small>
-                At zero the phone that buzzed confirms whether the answer was on
-                time.
+                {rules.shared
+                  ? "At zero, confirm on the shared phone."
+                  : "At zero, any player or the host can confirm whether the answer was on time. The first tap counts."}
               </small>
             </label>
           </>
@@ -284,7 +353,7 @@ export function GameForm({
                   ? "Host and all players tap to reveal"
                   : "Active team or host flips"}
               </option>
-              {!rules.pass && (
+              {!rules.pass && !(timeline && rules.challenges) && (
                 <option value="opponents">Opponents can peek first</option>
               )}
             </select>
@@ -323,7 +392,11 @@ export function GameForm({
           </label>
         )}
         {!buzz && toggle("pass", "Pass one phone around")}
-        {!buzz && toggle("letters", "One-letter hints for tokens")}
+        {!buzz &&
+          toggle(
+            "letters",
+            timeline ? "Free one-letter hints" : "One-letter hints for tokens",
+          )}
         {toggle("redraw", "One-token redraw")}
         {buzz && (
           <small>
@@ -333,8 +406,8 @@ export function GameForm({
         )}
         {!buzz && rules.redraw && (
           <small>
-            The team on turn can pay a physical token for a replacement. The
-            same DJ scans again with a fresh clock.
+            The team on turn can pay one {rules.tokens ? "team" : "physical"}{" "}
+            token for a replacement. The same DJ scans again with a fresh clock.
           </small>
         )}
         {toggle("guard", "Guard the live card", requiredGuard)}
@@ -378,7 +451,9 @@ export function GameForm({
         <small>
           {duration === 0
             ? "Full songs play without a time limit."
-            : "At zero, the song pauses. Anyone can spend a physical token to continue from there."}{" "}
+            : timeline
+              ? "At zero, decide together whether to add time. Extra listening costs no tokens."
+              : "At zero, the song pauses. Anyone can spend a physical token to continue from there."}{" "}
           {room.round && "The first listen applies to the next card."}
         </small>
       </section>
@@ -388,7 +463,9 @@ export function GameForm({
         </h3>
         <small>
           {buzz
-            ? "Add a name for each player or team with a buzzer. Have everyone join before drawing."
+            ? rules.shared
+              ? "Add the teams that can earn a point on the shared phone."
+              : "Add a name for each player or team with a buzzer. Have everyone join before drawing."
             : teams.length
               ? "Teams play in the order shown."
               : "Add team names to show whose turn it is."}
@@ -580,9 +657,12 @@ export function GameForm({
           Start a new game and clear the current turn, scores and team seats
         </label>
       )}
-      {room.onDevice && (
-        <small>These settings apply to this device session.</small>
-      )}
+      <small>
+        Save to remember these rules and timers for{" "}
+        {buzz ? "Buzzer" : timeline ? "Timeline" : "Classic"}
+        {room.onDevice ? " in Play on this device" : ""}. All three games share
+        teams and DJs.
+      </small>
       {error && (
         <p className="error" role="alert">
           {error}
@@ -632,7 +712,7 @@ export function Turn({ name, next }: { name: string; next?: string }) {
   );
 }
 
-// Only the visual clock advances locally. Roon and the server own both deadlines.
+// Only the visual clock advances locally. Roon and the server own the deadlines.
 export function useClock(
   source: object | undefined,
   ms: number,
@@ -654,37 +734,4 @@ export function useClock(
     return () => window.clearTimeout(id);
   }, [source, ms, running, step]);
   return running && source === sample.source ? sample.ms : ms;
-}
-
-export function Countdown({ timer }: { timer: CardTimer }) {
-  const ms = useClock(timer, timer.remainingMs, timer.running, 1000);
-  const seconds = Math.ceil(ms / 1000);
-  return (
-    <div className="listening">
-      <div
-        className={
-          "timeReadout" + (seconds <= 5 && timer.seconds ? " finalSeconds" : "")
-        }
-      >
-        <Timer size={18} />
-        {timer.seconds ? (
-          <>
-            <strong role="timer" aria-label="Time left">
-              {clock(seconds)}
-            </strong>
-            <div className="timeTrack" aria-hidden="true">
-              <div style={{ width: (100 * seconds) / timer.seconds + "%" }} />
-            </div>
-          </>
-        ) : (
-          <strong className="noLimit">Full song</strong>
-        )}
-        {timer.purchases > 0 && (
-          <span className="coinCount">
-            <Coins size={16} /> × {timer.purchases}
-          </span>
-        )}
-      </div>
-    </div>
-  );
 }

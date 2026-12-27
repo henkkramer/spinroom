@@ -1,4 +1,8 @@
 import { chromium, webkit } from "playwright-core";
+import { Room } from "../server/room.mjs";
+import { Demo, demoCards } from "../server/demo.mjs";
+import { CardLibrary } from "../server/cards.mjs";
+import { web } from "../server/http.mjs";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 import { once } from "node:events";
@@ -63,12 +67,7 @@ try {
     await click(host, "Start new game");
   };
   const scan = async (page, card = 90001) => {
-    await click(
-      page,
-      (await button(page, "Scan a card").count())
-        ? "Scan a card"
-        : "Scan next card",
-    );
+    await page.getByRole("button", { name: /^Scan (?:a|next) card$/ }).click();
     await page.getByLabel("Card link").fill("hitstergame.com/nl/" + card);
     await click(page, "Play link");
   };
@@ -82,6 +81,10 @@ try {
   await setup();
   await click(host, "Buzzer");
   await toggle("One phone on the table");
+  const oneBuzz = host.getByRole("switch", { name: "One buzz per song" });
+  assert.equal(await oneBuzz.getAttribute("aria-checked"), "true");
+  await toggle("One buzz per song");
+  assert.equal(await oneBuzz.getAttribute("aria-checked"), "false");
   assert.equal(
     await host.getByRole("switch", { name: "Other teams vote" }).count(),
     0,
@@ -112,6 +115,7 @@ try {
   await click(host, "Start rematch");
   await button(host, "Scan a card").waitFor();
   await setup();
+  assert.equal(await oneBuzz.getAttribute("aria-checked"), "false");
   await toggle("One phone on the table");
   const voting = host.getByRole("switch", { name: "Other teams vote" });
   if ((await voting.getAttribute("aria-checked")) === "true")
@@ -121,11 +125,59 @@ try {
   await text(host, "Waiting for teams");
   const a = await visit(390, "/?guest"),
     b = await visit(375, "/?guest");
+  // A phone can enter as a spectator before the host opens settings.
+  await click(b, "Watch only");
+  await click(b, "Host access");
+  await b.getByLabel("Host PIN").fill("12345678");
+  await click(b, "Unlock host controls");
+  await b.getByRole("dialog").waitFor({ state: "hidden" });
+  await click(b, "Host settings");
+  await b
+    .getByRole("dialog")
+    .getByRole("button", { name: /^Game settings/ })
+    .click();
+  await b.getByLabel("First listen").selectOption("60");
+  const save = b.waitForResponse((r) => r.url().endsWith("/api/game"));
+  await click(b, "Save game settings");
+  assert.equal((await save).status(), 200);
+  await click(b, "Host settings");
+  await click(b, "Switch to guest view");
+  await b
+    .getByRole("button", { name: /^Team menu, Your team Watching/ })
+    .click();
   await click(a, "Join Blue");
   await click(b, "Join Gold");
   await button(host, "Scan a card").waitFor();
   await scan(host);
-  await claim(a, "Correct");
+  await click(a, "Buzz!");
+  const yes = button(b, "Yes");
+  await yes.waitFor({ timeout: 13500 });
+  const rect = await yes.boundingBox();
+  const tap = () =>
+    b.touchscreen.tap(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await tap();
+  await button(b, "Correct").waitFor();
+  assert(await button(b, "Correct").isDisabled());
+  await b.waitForTimeout(100);
+  await tap();
+  await text(a, "Waterloo");
+  await click(a, "Incorrect");
+  await button(a, "Out this song").waitFor();
+  assert(!/Waterloo/.test(await b.locator("body").innerText()));
+  await click(b, "Buzz!");
+  await click(b, "Tap to check privately");
+  await text(b, "Waterloo");
+  await click(b, "Incorrect");
+  await text(host, "No point this turn");
+  await scan(host);
+  await click(a, "Buzz!");
+  await click(a, "Tap to check privately");
+  await text(a, "Waterloo");
+  for (const phone of [b, host]) {
+    await button(phone, "Incorrect").waitFor();
+    assert(!(await phone.locator("body").innerText()).includes("Waterloo"));
+  }
+  await click(b, "Correct");
   await text(b, "Blue earns 1 point");
   assert.equal(await button(b, "Correct").count(), 0);
   await scan(host, 90002);
@@ -138,8 +190,24 @@ try {
   assert(!(await host.locator("body").innerText()).includes("Bad Guy"));
   await setup();
   await click(host, "Timeline");
+  await host.getByLabel("First listen").selectOption("45");
+  await host.getByLabel("Extra time").selectOption("5");
+  await click(host, "Add DJ");
+  await host.getByLabel("DJ 1", { exact: true }).fill("Sam");
+  await click(host, "Buzzer");
+  assert.equal(await host.getByLabel("First listen").inputValue(), "60");
+  assert.equal(await host.getByLabel("Extra time").inputValue(), "");
+  assert.equal(await voting.getAttribute("aria-checked"), "false");
+  assert.equal(
+    await host.getByLabel("DJ 1", { exact: true }).inputValue(),
+    "Sam",
+  );
+  await click(host, "Timeline");
+  assert.equal(await host.getByLabel("First listen").inputValue(), "45");
   await restart();
   await click(host, "Join Blue");
+  await text(host, "Set starting years");
+  await host.reload();
   await text(host, "Set starting years");
   await shot(host, "starters");
   await click(host, "Enter years");
@@ -160,6 +228,17 @@ try {
   await click(host, "Switch speaker");
   await button(host, "Scan next card").waitFor();
   await setup();
+  assert.equal(await host.getByLabel("First listen").inputValue(), "45");
+  await click(host, "Buzzer");
+  assert.equal(await host.getByLabel("First listen").inputValue(), "60");
+  assert.equal(await host.getByLabel("Extra time").inputValue(), "");
+  assert.equal(await voting.getAttribute("aria-checked"), "false");
+  assert.equal(
+    await host.getByLabel("DJ 1", { exact: true }).inputValue(),
+    "Sam",
+  );
+  await click(host, "Timeline");
+  assert.equal(await host.getByLabel("Extra time").inputValue(), "5");
   await toggle("Paper timeline");
   await restart();
   await click(host, "Join Blue");
@@ -169,6 +248,7 @@ try {
   await click(host, "Lock gap");
   await click(host, "Flip to reveal & score");
   await text(host, "Blue wins!");
+  await failedBuzzerStart(browser);
   assert.deepEqual(errors, []);
   console.log(
     engine.name(),
@@ -182,4 +262,89 @@ try {
 } finally {
   await browser?.close();
   demo.kill();
+}
+
+// Exercise a real confirmation timeout on a separate local game. The zone
+// returns the chosen cover and title, but no usable performer credits.
+async function failedBuzzerStart(browser) {
+  const data = {
+    tracks: demoCards,
+    room: {
+      mode: "cards",
+      id: "lounge",
+      game: {
+        teams: ["Blue", "Gold"],
+        rotate: true,
+        duration: 15,
+        extra: null,
+        rules: {
+          style: "buzz",
+          guard: true,
+          target: 10,
+          shared: true,
+          reveal: "together",
+        },
+      },
+    },
+  };
+  const store = {
+    read: (key, d) => data[key] ?? d,
+    save: (key, v) => (data[key] = v),
+  };
+  const player = new Demo();
+  const search = player.search.bind(player);
+  player.search = async (...args) =>
+    (await search(...args)).map((t) => ({ ...t, imageKey: "cover" }));
+  const status = player.status.bind(player);
+  player.status = () => ({
+    ...status(),
+    imageKey: "cover",
+    now: { title: player.current.title, artist: "" },
+  });
+  const room = new Room({
+    store,
+    player,
+    demo: true,
+    cards: new CardLibrary({ store, online: false }),
+  });
+  const server = web({ room });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const url = "http://127.0.0.1:" + server.address().port;
+  const phone = async (path) => {
+    const p = await browser.newPage({
+      viewport: { width: 375, height: 740 },
+      hasTouch: true,
+      reducedMotion: "reduce",
+    });
+    pages.push(p);
+    p.on("pageerror", (err) => errors.push(err.message));
+    await p.goto(url + path);
+    return p;
+  };
+  try {
+    const host = await phone("/"),
+      guest = await phone("/?guest=1");
+    await click(host, "Scan a card");
+    await host.getByLabel("Card link").fill("hitstergame.com/nl/90001");
+    await click(host, "Play link");
+    const action = "Flip to pause & reveal";
+    await button(host, action).waitFor({ timeout: 22000 });
+    assert.equal(await button(guest, action).count(), 0);
+    assert(!/Waterloo/.test(await guest.locator("body").innerText()));
+    assert.equal(player.state, "playing");
+    await shot(host, "buzzer-recovery");
+    await button(host, action).tap();
+    await text(guest, "Waterloo");
+    assert.equal(player.state, "paused");
+    assert(room.snapshot({}).board.scores.every((s) => s.count === 0));
+    await button(host, "Random card").waitFor();
+    console.log(
+      "The host recovered a failed Buzzer start with one tap. The song paused, no point was awarded, and the next draw unlocked.",
+    );
+  } finally {
+    room.clock?.close();
+    server.close();
+    server.closeAllConnections();
+  }
 }

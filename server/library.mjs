@@ -1,4 +1,6 @@
 import { check, plain } from "./util.mjs";
+import { Playlists } from "./playlists.mjs";
+import { localYears } from "./playlist-years.mjs";
 import { demoYears } from "./demo.mjs";
 import {
   parseCode,
@@ -219,7 +221,10 @@ export class Library {
     const enabled = room.store.read("enabled-packs", decks);
     this.decks = enabled;
     this.selectionVersion = 0;
-    this.items = this.buildItems(enabled);
+    this.playlists = new Playlists(this);
+    this.packItems = this.buildItems(enabled);
+    this.items = new Map([...this.packItems, ...this.playlists.items]);
+    this.packVersion = 0;
     this.updateRegions();
   }
   available() {
@@ -260,7 +265,7 @@ export class Library {
         }),
       ),
       selected: this.decks.map((d) => d.id),
-      version: this.selectionVersion,
+      version: this.packVersion,
       online: this.cards.online,
     };
   }
@@ -287,7 +292,7 @@ export class Library {
   }
   savePacks({ selected, version }) {
     check(
-      version === this.selectionVersion,
+      version === this.packVersion,
       "The selection changed. Reopen Packs before saving.",
       409,
     );
@@ -308,15 +313,21 @@ export class Library {
     const items = this.buildItems(decks);
     this.room.store.save("enabled-packs", decks);
     this.decks = decks;
-    this.items = items;
+    this.packItems = items;
     this.updateRegions();
     this.job = null;
+    this.reindex();
+    this.packVersion = this.selectionVersion;
+    return this.packState();
+  }
+  reindex() {
+    this.items = new Map([...this.packItems, ...this.playlists.items]);
     this.selectionVersion = ++this.version;
     // Invalidate stale editors and force a full snapshot on every host.
     this.edits.clear();
     this.room.mappingVersion++;
     this.room.changed();
-    return this.packState();
+    this.room.deviceRoom?.changed();
   }
   buildItems(decks) {
     const items = new Map();
@@ -384,6 +395,7 @@ export class Library {
   // never move the card to another year.
   yearHint(key) {
     const track = this.cards.source(key);
+    if (this.playlists?.hints[key]) return this.playlists.hints[key];
     const hint = this.yearHints[track?.sourceId] ?? this.yearHints[key];
     const year = hint?.year ?? track?.year;
     if (!validYear(year)) return;
@@ -408,6 +420,9 @@ export class Library {
   date(key) {
     return this.years[key] ?? this.yearHint(key);
   }
+  hasYear(key) {
+    return validYear(this.date(key)?.year);
+  }
   saveYear({ key, version, year, remove }) {
     const row = this.row(key);
     check(
@@ -427,13 +442,17 @@ export class Library {
     return { row: this.row(key) };
   }
   matchYears({ deck = "" }, onlyMissing = false) {
-    check(!deck || this.decks.some((d) => d.id === deck), "Unknown deck.");
+    check(
+      !deck ||
+        [...this.decks, ...this.playlists.decks()].some((d) => d.id === deck),
+      "Unknown deck.",
+    );
     const known = new Map();
     const identity = (track) =>
       track?.title && track.artist
         ? cleanTitle(track.title) + " / " + words(track.artist)
         : undefined;
-    for (const key of this.items.keys()) {
+    for (const key of this.packItems.keys()) {
       const label = identity(this.cards.source(key));
       const match = this.years[key]?.verified
         ? this.years[key]
@@ -442,13 +461,20 @@ export class Library {
       if (!known.has(label)) known.set(label, new Set());
       known.get(label).add(match.year);
     }
+    const playlistDates =
+      !onlyMissing &&
+      this.playlists.items.size &&
+      (!deck || deck.startsWith("Roon/"))
+        ? localYears(this)
+        : null;
     const next = { ...this.years },
       changed = [];
     let matched = 0,
       missing = 0;
     for (const [key, item] of this.items) {
       if (
-        (deck && item.deck !== deck) ||
+        (deck && item.deck !== deck && !item.lists?.includes(deck)) ||
+        (onlyMissing && item.track) ||
         next[key]?.verified ||
         (onlyMissing && next[key])
       )
@@ -456,6 +482,7 @@ export class Library {
       const candidates = known.get(identity(this.cards.source(key)));
       const match =
         this.yearHint(key) ??
+        (item.track && playlistDates ? playlistDates(item.track) : undefined) ??
         (candidates?.size === 1
           ? {
               year: [...candidates][0],
@@ -479,9 +506,9 @@ export class Library {
     return { matched, missing };
   }
   row(key) {
-    const { deck, number } = this.item(key);
+    const { deck, number, track, lists } = this.item(key);
     const source = this.cards.source(key);
-    const entry = this.cards.matches[key];
+    const entry = track ? { match: track } : this.cards.matches[key];
     const manual = this.cards.overrides[key];
     const best = manual || entry?.match || entry?.options?.[0];
     const target =
@@ -501,6 +528,7 @@ export class Library {
       key,
       deck,
       number,
+      ...(lists ? { lists } : {}),
       version: this.edits.get(key) ?? this.selectionVersion,
       date: this.date(key),
       proposed: this.yearHint(key),
@@ -529,7 +557,10 @@ export class Library {
       ? [...this.items.keys()]
       : [...this.edits].filter(([, v]) => v > since).map(([k]) => k);
     return {
-      decks: this.decks.map(({ id, name, count }) => ({ id, name, count })),
+      decks: [
+        ...this.decks.map(({ id, name, count }) => ({ id, name, count })),
+        ...this.playlists.decks(),
+      ],
       version: this.version,
       full,
       rows: keys.map((k) => this.row(k)),
@@ -548,7 +579,9 @@ export class Library {
   recording(room, user, { key, token, index, keep }, consume) {
     const selection =
       keep === true
-        ? this.cards.overrides[key] || this.cards.matches[key]?.match
+        ? this.cards.overrides[key] ||
+          this.items.get(key)?.track ||
+          this.cards.matches[key]?.match
         : token
           ? room.take(user, token, "review:" + key, consume)
           : Number.isInteger(index)
@@ -600,6 +633,7 @@ export class Library {
           scope: j.scope,
           waiting: j.waiting,
           paused: j.paused,
+          ...(j.scope === "playlists" ? this.playlists.progress(j) : {}),
         }
       : null;
   }
@@ -628,7 +662,7 @@ export class Library {
     }
     const keys = [];
     if (scope === "sync") this.matchYears({ deck }, true);
-    for (const [key, item] of this.items) {
+    for (const [key, item] of this.packItems) {
       if (deck && item.deck !== deck) continue;
       if (scope === "sync") {
         // Even manual links may be missing a year. Never rematch their recording.
@@ -665,7 +699,7 @@ export class Library {
     this.schedule(this.job, 0);
     return this.status();
   }
-  pause(reason = "") {
+  pause(reason = "", shutdown = false) {
     const j = this.job;
     if (j?.running) {
       clearTimeout(j.timer);
@@ -673,10 +707,13 @@ export class Library {
       j.running = false;
       j.waiting = reason;
       this.flush(j);
+      if (!shutdown && j.scope === "playlists" && j.online)
+        this.playlists.rememberYears(false);
     }
     return this.status();
   }
   flush(j) {
+    if (j.scope === "playlists") return this.playlists.flush(j);
     this.cards.flushPerformers();
     if (!j.dirty) return;
     this.room.store.save("matches", this.cards.matches);
@@ -695,20 +732,34 @@ export class Library {
       ms,
     ).unref();
   }
-  waiting() {
+  waiting(showZones = false) {
     const { player, lane, scanning, open, settings, demo } = this.room;
     if (this.room.deviceRoom) return "Waiting for device playback to finish";
     if (scanning || lane.size) return "Waiting for a room action";
     const { zone, paired, state } = player.status();
     if (!paired || !zone) return "Waiting for a connected Roon zone";
-    if (!demo && (["playing", "loading"].includes(state) || player.playing?.()))
-      return "Waiting for music to stop";
+    if (
+      !demo &&
+      (["playing", "loading"].includes(state) || player.playing?.())
+    ) {
+      const names =
+        showZones &&
+        player
+          .activeZones?.()
+          .map((z) => z.display_name)
+          .filter(Boolean);
+      return (
+        "Waiting for music to stop" +
+        (names && names.length ? " on " + names.join(", ") : "")
+      );
+    }
     if (!demo && open && settings.mode === "party")
       return "Waiting for guest requests to close";
     return "";
   }
   async step(j) {
     if (!j.running || j !== this.job) return;
+    if (j.scope === "playlists") return this.playlists.step(j);
     const key = j.keys[j.done];
     if (!key) {
       this.flush(j);

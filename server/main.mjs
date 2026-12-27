@@ -74,12 +74,13 @@ server.listen(port, bind, () => {
   if (!demo) {
     console.log("Host code file " + state + "/host.json");
     player.connect();
+    room.library.playlists.resumeYears();
   }
 });
 function shutdown() {
   room.clock?.close();
   device?.end();
-  room.library.pause();
+  room.library.pause("", true);
   player.close?.();
   server.close();
   server.closeAllConnections();

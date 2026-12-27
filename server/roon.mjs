@@ -2,6 +2,11 @@ import { EventEmitter } from "node:events";
 import RoonApi from "node-roon-api";
 import Browse from "node-roon-api-browse";
 import Transport from "node-roon-api-transport";
+import {
+  playlistDirectory,
+  playlistReader,
+  playlistTrack,
+} from "./playlist-browse.mjs";
 import { Problem, check, plain } from "./util.mjs";
 
 const windowSize = 13;
@@ -9,6 +14,7 @@ const menus = {
   settings: ["Settings", "Instellingen"],
   profile: ["Profile", "Profiel", "Profiles", "Profielen"],
   library: ["Library", "Bibliotheek", "Mijn bibliotheek", "My Library"],
+  playlists: ["Playlists", "Afspeellijsten", "Speellijsten"],
   tracks: ["Tracks", "Nummers", "Songs", "Liedjes"],
   queue: [
     "Queue",
@@ -90,6 +96,32 @@ export class Session {
       );
     }
     return page.items || [];
+  }
+  async playlistRoot(profile) {
+    if (profile) await this.selectProfile(profile);
+    let rows = await this.list({ pop_all: true }, 100);
+    const menu = (kind) =>
+      findMenu(
+        rows.filter((i) => i.hint === "list" || !i.hint),
+        kind,
+      );
+    if (!menu("playlists") && menu("library"))
+      rows = await this.list({ item_key: menu("library").item_key }, 100);
+    const entry = menu("playlists");
+    check(
+      entry,
+      "Roon’s Playlists menu is unavailable. Check your profile and menu language.",
+      502,
+    );
+    return this.browse({ item_key: entry.item_key });
+  }
+  async page(offset, count) {
+    check(this.valid(), "The Roon connection changed. Sync again.", 409);
+    const page = await invoke(this.service, "load", [
+      { ...this.base, offset, count },
+    ]);
+    check(this.valid(), "The Roon connection changed. Sync again.", 409);
+    return page;
   }
   async profileMenu() {
     let rows = await this.list({ pop_all: true });
@@ -393,10 +425,13 @@ export class Roon extends EventEmitter {
       () => gen === this.generation && (!this.valid || this.valid()),
     );
   }
-  playing() {
-    return [...this.zones.values()].some((z) =>
+  activeZones() {
+    return [...this.zones.values()].filter((z) =>
       ["playing", "loading"].includes(z.state),
     );
+  }
+  playing() {
+    return this.activeZones().length > 0;
   }
   profiles() {
     return this.session("profiles").profiles();
@@ -408,6 +443,27 @@ export class Roon extends EventEmitter {
     // Keep sessions that use Roon's default separate from explicit selections.
     return this.session(profile ? "selected-" + slot : slot).search(
       query,
+      profile,
+    );
+  }
+  playlistSession(slot, profile) {
+    const session = this.session((profile ? "selected-" : "") + slot);
+    session.serverId = this.core.core_id;
+    return session;
+  }
+  playlists(profile) {
+    return playlistDirectory(
+      this.playlistSession("playlist-names", profile),
+      profile,
+    );
+  }
+  playlistReader(id, profile, slot = "playlist-sync") {
+    return playlistReader(this.playlistSession(slot, profile), id, profile);
+  }
+  playlistTrack(track, profile) {
+    return playlistTrack(
+      this.playlistSession("playlist-play", profile),
+      track,
       profile,
     );
   }

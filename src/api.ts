@@ -17,10 +17,16 @@ export type Rules = {
   redraw?: boolean;
   answerSeconds?: number;
   shared?: boolean;
+  oneBuzz?: boolean;
   voting?: boolean;
   paper?: boolean;
+  challenges?: boolean;
+  tokens?: boolean;
+  completeOnly?: boolean;
   target: number;
 };
+export const oneBuzzPerSong = (rules: Rules) =>
+  rules.style === "buzz" && (rules.oneBuzz ?? !!rules.shared);
 export const initialRules: Rules = {
   style: "classic",
   reveal: "private",
@@ -32,20 +38,40 @@ export const initialRules: Rules = {
 };
 export type Answer = Track & { year?: number; verified?: boolean };
 export type Gap = { before: number | null; after: number | null };
+export type Challenge = {
+  phase: "open" | "closed" | "award" | "settled";
+  full: boolean;
+  seconds: number;
+  remainingMs: number;
+  teams?: string[];
+  claims: { team: string; gap: Gap; index?: number; valid?: boolean }[];
+};
 export type Board = {
+  challenge?: Challenge;
+  joker?: boolean;
+  canJoker?: boolean;
+  songCheck?: "pending" | "incorrect" | "earned" | "full";
+  canCheckSong?: boolean;
+  gapIndex?: number;
+  songNumber?: number;
+  timelineYears?: number[];
+  phones?: { ready: number; total: number };
+  inserted?: Gap & { index: number };
   needsTeam?: boolean;
   watching?: boolean;
   missingStarters?: string[];
   waitingTeams?: string[];
   joined?: string[];
   readyCards?: number;
+  completeCards?: number;
   canCorrect?: boolean;
   gapVersion?: number;
   canRelease?: boolean;
   canFlipForAll?: boolean;
   canBuzz?: boolean;
   contest?: {
-    phase: "answer" | "confirm" | "private" | "vote" | "tie" | "assign";
+    phase:
+      "answer" | "confirm" | "private" | "check" | "vote" | "tie" | "assign";
     waiting?: string[];
     seconds: number;
     remainingMs: number;
@@ -54,6 +80,8 @@ export type Board = {
     yes?: number;
     own?: boolean;
     canVote?: boolean;
+    canDecide?: boolean;
+    verdictDelayMs?: number;
   };
   mine?: string;
   canJoin: boolean;
@@ -67,6 +95,7 @@ export type Board = {
   scores: {
     team: string;
     count: number;
+    tokens?: number;
     cards?: {
       title: string;
       artist?: string;
@@ -83,7 +112,7 @@ export type Board = {
   letters?: { title?: string; artist?: string };
   gap?: Gap;
   guess?: string;
-  result?: "won" | "missed" | "redraw" | "ended" | "void";
+  result?: "won" | "stolen" | "missed" | "redraw" | "ended" | "void";
   awarded?: string;
   buzz?: string;
   out: string[];
@@ -106,6 +135,7 @@ export type CardTimer = {
   pending: boolean;
   purchases: number;
   canBuy: boolean;
+  recovery?: "pause" | "reveal";
   issue: string;
 };
 export type Room = {
@@ -130,11 +160,13 @@ export type Room = {
   upNext?: Track[];
   requests?: Track[];
   played?: boolean;
+  playing?: boolean;
   active?: boolean;
   busy?: boolean;
   guestScans?: boolean;
   round?: string;
   game?: Game;
+  gameDefaults?: Partial<Record<Rules["style"], Omit<Game, "teams" | "djs">>>;
   board?: Board;
   team?: string;
   nextTeam?: string;

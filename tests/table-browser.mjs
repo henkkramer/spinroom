@@ -79,9 +79,7 @@ try {
   await gameSettings();
   await click(host, "Timeline");
   await host.getByLabel("Reveal answers").selectOption("opponents");
-  await host
-    .getByRole("switch", { name: "One-letter hints for tokens" })
-    .click();
+  await host.getByRole("switch", { name: "Free one-letter hints" }).click();
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
     await host.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
@@ -295,11 +293,12 @@ try {
     .waitFor({ timeout: 9000 });
   await shot(blue, "confirm");
   for (const phone of [host, teammate, gold, screen]) {
-    assert.equal(await button(phone, "Yes").count(), 0);
+    if (phone === screen) assert.equal(await button(phone, "Yes").count(), 0);
+    else await button(phone, "Yes").waitFor();
     assert(!(await phone.locator("body").innerText()).includes("Bad Guy"));
   }
   assert(await button(host, "Play").isDisabled());
-  await click(blue, "Yes");
+  await click(gold, "Yes");
   await text(blue, "Bad Guy");
   for (const phone of [host, teammate, gold, screen])
     assert(!(await phone.locator("body").innerText()).includes("Bad Guy"));
@@ -335,7 +334,7 @@ try {
   await teammate.reload();
   await text(teammate, "Answer provided on time?");
   await shot(teammate, "sleeve-timeout");
-  await click(teammate, "No");
+  await click(host, "No");
   await button(teammate, "Out this song").waitFor();
   await button(blue, "Out this song").waitFor();
   for (const p of [host, blue, teammate, gold, screen])
@@ -346,6 +345,17 @@ try {
   await text(teammate, "No point this turn");
   await gameSettings();
   await click(host, "Timeline");
+  assert.equal(
+    await host.getByLabel("Reveal answers").inputValue(),
+    "opponents",
+  );
+  assert.equal(
+    await host
+      .getByRole("switch", { name: "Free one-letter hints" })
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  assert.equal(await host.getByLabel("Starter year 1").inputValue(), "");
   await host.getByRole("switch", { name: "Pass one phone around" }).click();
   await host.getByText(/Start a new game and clear/).click();
   await click(host, "Start new game");

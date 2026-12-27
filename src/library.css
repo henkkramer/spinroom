@@ -798,7 +798,7 @@
 }
 
 .libraryMode {
-  max-width: 460px;
+  max-width: 540px;
   width: 100%;
 }
 .libraryMode button {
@@ -1129,4 +1129,254 @@ dialog .auditionBar {
 }
 .plainResult:not(:last-child) .result {
   border-bottom: 1px solid var(--line);
+}
+.drawSource {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 0 0 20px;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: white;
+}
+.drawSource h2 {
+  font-size: 20px;
+  letter-spacing: -0.04em;
+  margin: 0 0 4px;
+}
+.drawSource p,
+.listNotes {
+  font-size: 14px;
+  color: #444138;
+}
+.drawSource p,
+.listNotes p {
+  margin: 0;
+}
+.drawSource .styleChoices {
+  flex: 1;
+  max-width: 380px;
+  min-width: min(100%, 290px);
+}
+.drawSource .styleChoices button {
+  padding: 0 8px;
+}
+.listNotes {
+  margin: 12px 0 18px;
+  display: grid;
+  gap: 8px;
+  line-height: 1.45;
+}
+.listNotes label {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  cursor: pointer;
+  font-weight: 650;
+}
+.listNotes input[type="checkbox"] {
+  width: 19px;
+  height: 19px;
+  accent-color: #c44214;
+  flex: none;
+  margin: 0;
+}
+.sourceNotice {
+  color: #7b300d;
+  margin: -6px 0 16px;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.moreYears {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.moreYears .textBtn {
+  color: #96390e;
+  text-decoration: underline;
+}
+.syncPanel {
+  --sync-ink: #201e1a;
+  --sync-fill: #ed5624;
+  padding: 18px 20px;
+  margin: 0 0 16px;
+  border: 1px solid var(--line);
+  background: white;
+  border-radius: 18px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.38;
+  overflow-wrap: anywhere;
+}
+.syncPanel.caution {
+  --sync-ink: #803809;
+  --sync-fill: #bd530f;
+  border-color: #eed3b5;
+  background: #fff6e9;
+}
+.syncPanel.complete {
+  --sync-ink: #185336;
+  --sync-fill: #278050;
+  border-color: #c5e1cd;
+  background: #f1faf3;
+}
+.syncHeader,
+.syncCounts {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.syncHeader {
+  font-size: clamp(17px, 2vw, 21px);
+  line-height: 1.16;
+  justify-content: space-between;
+  color: var(--sync-ink);
+  letter-spacing: -0.03em;
+}
+.syncHeader b {
+  flex: none;
+}
+.syncPanel p {
+  color: #48443c;
+  margin: 5px 0 0;
+}
+.syncPanel .libRail {
+  background: #17140b1a;
+  height: 8px;
+  margin: 12px 0 6px;
+}
+.syncPanel .libRail span {
+  background: var(--sync-fill);
+}
+.syncCounts {
+  flex-wrap: wrap;
+  column-gap: 20px;
+  row-gap: 2px;
+  margin-top: 8px;
+  color: #48443c;
+}
+.syncCounts strong {
+  color: #171717;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+@media (max-width: 600px) {
+  .syncPanel {
+    padding: 14px 15px;
+    margin-bottom: 12px;
+    font-size: 13px;
+  }
+  .syncCounts {
+    column-gap: 12px;
+  }
+  .syncCounts strong {
+    font-size: 16px;
+  }
+}
+.listPanel .packGrid {
+  align-items: start;
+}
+.listTile {
+  overflow: hidden;
+  background: white;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.listTile .packOption {
+  border: 0;
+  border-radius: 0;
+  padding: 16px 16px 12px;
+}
+.listTile.enabled {
+  background: #fff1e6;
+  border-color: #ef895d;
+}
+.listTile .packOption span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.listActions {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: 0 16px;
+  padding-bottom: 5px;
+}
+.listActions .textBtn {
+  min-height: 40px;
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.listTile ol,
+.listTile p {
+  font-size: 14px;
+  margin: 0 16px 16px;
+  overflow-wrap: anywhere;
+}
+.listTile ol {
+  padding-left: 22px;
+}
+.listTile li {
+  padding-top: 5px;
+}
+@media (max-width: 600px) {
+  .drawSource {
+    padding: 12px;
+    margin-bottom: 12px;
+  }
+  .drawSource .styleChoices {
+    max-width: none;
+  }
+  .listPanel .packSummary button {
+    flex: 1 1 auto;
+    padding: 7px;
+    white-space: nowrap;
+    font-size: 13px;
+  }
+  .listPanel .packSummary span {
+    font-size: 13px;
+  }
+  .libraryMode button {
+    min-width: 0;
+    padding: 6px 4px;
+    line-height: 1.1;
+    letter-spacing: -0.02em;
+  }
+}
+@media (max-width: 400px) {
+  .styleChoices.libraryMode {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.listMore {
+  margin: 20px auto;
+}
+@media (max-width: 600px) {
+  .listPanel .listNotes,
+  .listPanel .drawSource p {
+    font-size: 13px;
+    line-height: 1.35;
+  }
+  .listPanel .packSearch {
+    flex-basis: 100%;
+  }
+  .listPanel .packOption {
+    padding: 12px 14px 8px;
+  }
+  .listPanel .drawSource {
+    gap: 8px;
+  }
+  .listPanel .listNotes {
+    margin: 10px 0 12px;
+    gap: 6px;
+  }
 }

@@ -366,10 +366,28 @@ export class DeviceAudio {
         () => this.reset(live),
       );
       live.view = view;
-      const settings = { ...this.home.settings, id: z.zone_id };
+      // Remember device game preferences across listening sessions without
+      // changing the home game, speaker, guest access or playback mode.
+      const saved = this.home.store.read("device-games", {});
+      let settings = {
+        ...this.home.settings,
+        id: z.zone_id,
+        ...(saved.game
+          ? { game: saved.game, gameDefaults: saved.gameDefaults }
+          : {}),
+      };
       const store = {
         read: (key, fallback) => (key === "room" ? settings : fallback),
-        save: () => {},
+        save: (key, value) => {
+          if (key !== "room") return;
+          if (value.game && value.game !== settings.game) {
+            this.home.store.save("device-games", {
+              game: value.game,
+              gameDefaults: value.gameDefaults,
+            });
+          }
+          settings = value;
+        },
       };
       const room = (live.room = new Room({
         home: this.home,

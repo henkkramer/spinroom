@@ -128,9 +128,8 @@ try {
   await click(host, "Game menu");
   await click(host, "Game settings");
   await click(host, "Timeline");
-  await host
-    .getByRole("switch", { name: "One-letter hints for tokens" })
-    .click();
+  await host.getByRole("switch", { name: "Use team tokens" }).click();
+  await host.getByRole("switch", { name: "Free one-letter hints" }).click();
   await host.getByLabel("First listen").selectOption("0");
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
@@ -148,6 +147,10 @@ try {
   await host.getByLabel("Card link").fill("hitstergame.com/nl/90002");
   await click(host, "Play link");
   await guest.locator(".answerField").waitFor();
+  await guest.locator(".hints").getByText(/Free/).waitFor();
+  await click(guest, "Artist hint");
+  await guest.locator(".hints b").waitFor();
+  await text(guest, "2/5");
   await guest.getByPlaceholder("Optional team guess").fill("Still here");
   await guest.getByPlaceholder("Optional team guess").blur();
   for (const name of ["vinyl", "sleeve"]) {
@@ -241,7 +244,10 @@ try {
   await click(guest, "Before 1994");
   await click(guest, "Change gap");
   await click(guest, "After 1994");
-  await click(host, "Flip to reveal & score");
+  await click(host, "Flip to check the song");
+  await text(guest, "Artist and title correct?");
+  await click(guest, "Correct");
+  await text(host, "Blue · +1 token");
   await text(host, "Blue won the card");
   await text(guest, "Bad Guy");
   await shot(guest, "sleeve-flipped");

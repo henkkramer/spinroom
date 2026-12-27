@@ -116,11 +116,9 @@ export class Audition {
         : library.recording(room, user, body, false);
     // Keep the original result list usable for approval and comparison.
     // Roon item keys belong to a single Browse session and cannot be persisted.
-    const candidates = await player.search(
-      searchTerms(expected),
-      "audition",
-      room.profile,
-    );
+    const candidates = expected.playlist
+      ? [await player.playlistTrack(expected, room.profile)]
+      : await player.search(searchTerms(expected), "audition", room.profile);
     const artwork = expected.artwork || expected.imageKey;
     const track =
       candidates.find(
@@ -152,6 +150,7 @@ export class Audition {
       title: track.title,
       artist: displayTrack(expected, room.cards.source(key)).artist,
       credits: track.artist,
+      fromPlaylist: Boolean(expected?.playlist),
       imageKey: track.imageKey,
     };
     this.timeout = setTimeout(() => {

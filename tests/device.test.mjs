@@ -329,6 +329,44 @@ test("queueing a request uses a dedicated browse session and remote-only history
   assert.equal(f.device.live.room.requests.length, 1);
 });
 
+test("A spectator can unlock and save game settings without joining a team", async (t) => {
+  const f = await setup(t);
+  const settings = {
+    teams: ["Blue", "Gold"],
+    duration: 30,
+    rotate: true,
+    extra: null,
+  };
+  assert.equal((await f.post("game", settings)).code, 200);
+  const phone = f.request((await f.request()("join")).cookie);
+  assert.equal((await phone("join-team", { team: "", watch: true })).code, 200);
+  const proposed = { ...settings, duration: 15 };
+  assert.equal((await phone("game", proposed)).code, 403);
+  assert.equal((await phone("draw")).code, 403);
+  assert.equal((await phone("unlock", { code: "12345000" })).code, 403);
+  assert((await phone("join")).body.board.watching);
+
+  const unlocked = await phone("unlock", { code: "12345678" });
+  assert.equal(unlocked.code, 200);
+  const saved = await phone("game", proposed);
+  assert.equal(saved.code, 200, JSON.stringify(saved.body));
+  assert.equal(unlocked.body.board.watching, false);
+  assert.equal(unlocked.body.board.mine, undefined);
+  assert.equal(unlocked.body.board.canDeal, true);
+  assert.equal(f.data.room.gameDefaults.classic.duration, 15);
+  assert.equal((await f.post("join")).body.game.duration, 15);
+
+  const locked = await phone("lock");
+  assert(locked.body.board.watching);
+  assert.equal(locked.body.board.canDeal, false);
+  assert.equal((await phone("game", settings)).code, 403);
+  assert.equal((await phone("draw")).code, 403);
+  assert.equal((await phone("join-team", { team: "Gold" })).code, 200);
+  const playing = await phone("unlock", { code: "12345678" });
+  assert.equal(playing.body.board.mine, "Gold");
+  assert.equal(playing.body.board.watching, false);
+});
+
 test("changing the PIN requires current host proof, validates both fields and signs out other hosts", async (t) => {
   const f = await setup(t);
   const guest = f.request((await f.request()("join")).cookie);
@@ -461,4 +499,30 @@ test("A listening host can audition and save in the virtual zone without routing
   assert.equal(f.local.state, "paused");
   f.device.end();
   assert.equal((await f.post(c.path + "match-play", choice)).code, 410);
+});
+
+test("Device game defaults survive reconnect and never replace the home game", async (t) => {
+  const f = await setup(t);
+  const c = await f.listen();
+  const game = {
+    teams: ["Blue", "Gold"],
+    duration: 5,
+    extra: 10,
+    rotate: true,
+  };
+  assert.equal((await f.post(c.path + "game", game)).code, 200);
+  const preset = { duration: 5, extra: 10, rotate: true };
+  assert.deepEqual(f.data["device-games"], {
+    game,
+    gameDefaults: { classic: preset },
+  });
+  assert(!f.data.room.game);
+  c.ws.close();
+  await wait(() => !f.device.live);
+  const next = await f.listen();
+  const snapshot = (await f.post(next.path + "join")).body;
+  assert.deepEqual(snapshot.game, game);
+  assert.deepEqual(snapshot.gameDefaults.classic, preset);
+  assert.equal(f.home.settings.id, "home");
+  assert(!f.home.settings.gameDefaults);
 });

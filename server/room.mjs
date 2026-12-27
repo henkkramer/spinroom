@@ -12,7 +12,7 @@ import { Library, defaultDecks, demoDecks } from "./library.mjs";
 import { demoRequests } from "./demo.mjs";
 import { CardClock, gameSettings, settingsFor, nextTeam } from "./game.mjs";
 import { Audition } from "./audition.mjs";
-import { Table, tableActions } from "./table.mjs";
+import { Table, tableActions, hasTrackDetails } from "./table.mjs";
 
 const hostRequired = (user) =>
   check(user.host, "Unlock host controls first.", 403);
@@ -20,6 +20,7 @@ const publicTrack = ({ title, artist }) => ({ title, artist });
 const expiry = 120000;
 const searchSlots = 16;
 const cardSlot = searchSlots;
+const incomplete = "This card isn’t complete. Scan another card.";
 
 // One active browse operation per Core. A short backlog absorbs concurrent guest taps.
 class Lane {
@@ -125,6 +126,7 @@ export class Room extends EventEmitter {
             nextTeam: this.nextTeam,
             round: this.card?.round,
             board: this.table.view(user, true),
+            playing: !!(this.clock?.matches(status) && state === "playing"),
             timer: this.clock?.snapshot(status).timer,
           }
         : { mode };
@@ -141,6 +143,7 @@ export class Room extends EventEmitter {
       ...(user.host
         ? {
             ...this.audition.view(status),
+            gameDefaults: this.settings.gameDefaults,
             zones: this.home ? [] : zones,
             id,
             canNext,
@@ -187,8 +190,16 @@ export class Room extends EventEmitter {
     const { turn } = this.card;
     if (zone)
       check(
-        !turn.contest && !turn.attempt,
-        "End the song from Game menu before changing speakers.",
+        !turn.contest &&
+          !turn.attempt &&
+          !turn.challenge &&
+          !turn.joker &&
+          !turn.songCheck,
+        turn.challenge
+          ? "Finish the challenge before changing speakers."
+          : turn.joker || turn.songCheck
+            ? "Finish the Timeline turn before changing speakers."
+            : "End the song from Game menu before changing speakers.",
         409,
       );
     const clock = this.clock;
@@ -281,9 +292,12 @@ export class Room extends EventEmitter {
     }
     this.changed();
   }
+  requireCardMode() {
+    check(this.settings.mode === "cards", "Switch to card player first.", 409);
+  }
   allowCards(user) {
     check(
-      !this.table.watchers.has(user),
+      !this.table.isWatching(user),
       "Choose a team or Help scan first.",
       403,
     );
@@ -293,13 +307,13 @@ export class Room extends EventEmitter {
       "Guest scans are closed.",
       403,
     );
-    check(this.settings.mode === "cards", "Switch to card player first.", 409);
+    this.requireCardMode();
   }
   cardCode(user, body, linking) {
     this.allowCards(user);
     if (linking)
       check(
-        !this.table.protected,
+        !this.table.protected && !this.table.rules.completeOnly,
         "Review recordings in the host card library between games.",
         403,
       );
@@ -439,6 +453,15 @@ export class Room extends EventEmitter {
     return { ok: true };
   }
   async playCard(code, track, expected, user) {
+    // A year or link can change while we wait for Roon's browse results.
+    if (this.table.rules.completeOnly)
+      check(
+        expected &&
+          hasTrackDetails(track) &&
+          this.table.completeTrack(code.key) === expected,
+        incomplete,
+        409,
+      );
     const { outputKey } = this.player.status();
     const correction =
       this.card?.key === code.key && !expected && !this.card.turn.result;
@@ -475,6 +498,7 @@ export class Room extends EventEmitter {
       answer: expected?.title || track.title,
       artist: cardAnswer(expected || track, this.cards.source(code.key)).artist,
       credits: track.artist,
+      fromPlaylist: Boolean(expected?.playlist),
       imageKey: track.imageKey,
     };
     this.table.start(this.card, continued, user);
@@ -483,6 +507,8 @@ export class Room extends EventEmitter {
     return { ok: true, round: this.card.round };
   }
   async match(expected, slot) {
+    if (expected.playlist)
+      return { track: await this.player.playlistTrack(expected, this.profile) };
     const query = searchTerms(expected);
     const results = await this.player.search(query, slot, this.profile);
     return { query, results, track: pickTrack(expected, results) };
@@ -504,6 +530,13 @@ export class Room extends EventEmitter {
   }
   async scan(code, user) {
     this.slots[cardSlot] = undefined;
+    if (this.table.rules.completeOnly) {
+      const expected = this.table.completeTrack(code.key);
+      check(expected, incomplete, 409);
+      const { track } = await this.match(expected, "cards");
+      check(track, "Recording unavailable. Scan another card.", 409);
+      return this.playCard(code, track, expected, user);
+    }
     let expected;
     try {
       expected = await this.cards.resolve(code);
@@ -556,6 +589,10 @@ export class Room extends EventEmitter {
           "match-start",
           "year-save",
           "year-match",
+          "playlists",
+          "playlist-preview",
+          "playlist-save",
+          "playlist-sync",
           "packs",
           "pack-save",
           "pack-sync",
@@ -583,6 +620,16 @@ export class Room extends EventEmitter {
       ].includes(action)
     )
       hostRequired(user);
+    if (action === "playlists")
+      return body.refresh
+        ? this.library.playlists.browse()
+        : this.library.playlists.state();
+    if (action === "playlist-preview") {
+      check(typeof body.id === "string", "Choose a playlist.");
+      return this.library.playlists.browse(body.id);
+    }
+    if (action === "playlist-save") return this.library.playlists.save(body);
+    if (action === "playlist-sync") return this.library.playlists.sync(body);
     if (action === "packs") return this.library.listPacks(body);
     if (action === "pack-save") return this.library.savePacks(body);
     if (action === "pack-sync")
@@ -708,7 +755,7 @@ export class Room extends EventEmitter {
           break;
         }
         case "game": {
-          this.allowCards(user);
+          this.requireCardMode();
           const game = gameSettings(body);
           check(
             !this.scanning && body.round === this.card?.round,
@@ -723,7 +770,23 @@ export class Room extends EventEmitter {
             body.nextDj === undefined || game.djs?.includes(body.nextDj),
             "Choose a DJ from the list.",
           );
-          const next = { ...this.settings, game };
+          // Migrate the last saved setup on the first change after an upgrade.
+          // Only validated game settings belong here, never a turn or its starters.
+          const previous = this.settings.game;
+          const preferences = ({ rules, rotate, duration, extra }) => ({
+            ...(rules ? { rules } : {}),
+            rotate,
+            duration,
+            extra,
+          });
+          const gameDefaults = {
+            ...this.settings.gameDefaults,
+            ...(previous
+              ? { [previous.rules?.style ?? "classic"]: preferences(previous) }
+              : {}),
+            [game.rules?.style ?? "classic"]: preferences(game),
+          };
+          const next = { ...this.settings, game, gameDefaults };
           const restart = body.restart === true;
           this.table.validate(game, body.starters, restart);
           this.store.save("room", next);

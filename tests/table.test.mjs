@@ -259,7 +259,11 @@ test("first buzz holds the exact remaining time and blocks simultaneous, late an
   assert.equal(state().state, "paused");
   for (const p of [host, other, two, observer]) {
     assert.equal(state(p).board.contest.own, false);
-    await assert.rejects(send(p, "timely", { onTime: true }), { status: 403 });
+    assert.equal(state(p).board.contest.canDecide, p !== observer);
+    if (p === observer)
+      await assert.rejects(send(p, "timely", { onTime: true }), {
+        status: 403,
+      });
     await assert.rejects(send(p, "judge"), { status: 403 });
     assert.equal(state(p).board.answer, undefined);
   }
@@ -268,7 +272,14 @@ test("first buzz holds the exact remaining time and blocks simultaneous, late an
     status: 409,
   });
   await assert.rejects(send(host, "release"), { status: 409 });
-  await send(one, "timely", { onTime: false });
+  const timing = await Promise.allSettled([
+    send(two, "timely", { onTime: false }),
+    send(one, "timely", { onTime: true }),
+  ]);
+  assert.deepEqual(
+    timing.map((x) => x.status),
+    ["fulfilled", "rejected"],
+  );
   assert.equal(room.player.state, "playing");
   assert(!state(two).board.answer);
   for (const p of [one, other])
@@ -289,6 +300,12 @@ test("first buzz holds the exact remaining time and blocks simultaneous, late an
   for (const p of [host, one, observer])
     assert.equal(state(p).board.answer, undefined);
   assert.equal(state(two, true).board.answer, undefined);
+  for (const p of [host, one, observer]) {
+    assert(!state(p).board.contest.canDecide);
+    await assert.rejects(send(p, "verdict", { correct: true }), {
+      status: 403,
+    });
+  }
   await send(two, "verdict", { correct: true });
   assert.equal(state(one, true).board.answer.title, "Waterloo");
   assert.equal(state().board.scores[1].count, 0);
@@ -844,6 +861,10 @@ test("Only a buzzing guest confirms at five seconds. Other teams each vote once 
   await assert.rejects(send(other, "verdict", { correct: true }), {
     status: 403,
   });
+  await assert.rejects(send(one, "verdict", { correct: true }), {
+    status: 409,
+  });
+  t.mock.timers.tick(1000);
   await send(one, "verdict", { correct: true });
   assert.equal(state().board.contest.total, 2);
   await assert.rejects(send(other, "vote", { correct: true }), { status: 403 });
@@ -1017,4 +1038,819 @@ test("Timeline peeks never pause, but a paper reveal holds the song during scori
   assert.equal(state().state, "paused");
   assert(!state().timer.running);
   assert.equal(state(one).board.answer.title, "Waterloo");
+});
+
+async function challenges(t, rules = {}, { starters, ...opts } = {}) {
+  const x = await setup(
+    t,
+    { challenges: true, paper: false, ...rules },
+    {
+      teams: ["A", "B", "C"],
+      starters: starters ?? [{ year: 1994 }, { year: 1970 }, { year: 1988 }],
+      ...opts,
+    },
+  );
+  const third = {};
+  x.room.connectPlayer(third);
+  await x.join(third, "C");
+  await x.join(observer, "");
+  if (!rules.pass) await x.join(host, "A");
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const elapse = (ms = 10_000) => {
+    now += ms;
+  };
+  await x.send(one, "scan", { code: a });
+  return { ...x, third, elapse };
+}
+test("Timeline keeps points and song tokens independent and locks the verdict across phones", async (t) => {
+  const { send, state, create } = await setup(
+    t,
+    { tokens: true, paper: false },
+    { starters: [{ year: 1994 }, { year: 1970 }] },
+  );
+  const scores = (user = host, screen = false) =>
+    state(user, screen).board.scores.map((s) => [s.count, s.tokens]);
+  assert.deepEqual(scores(), [
+    [1, 2],
+    [1, 2],
+  ]);
+  assert.equal(state().gameDefaults.timeline.rules.tokens, true);
+  await send(one, "scan", { code: a });
+  await assert.rejects(send(one, "check-song", { correct: true }), {
+    status: 409,
+  });
+  await assert.rejects(send(one, "joker", { gapVersion: 0 }), { status: 403 });
+  await send(one, "place", { index: 1 });
+  await send(one, "release");
+  const old = state().round;
+  assert.equal(state().state, "paused");
+  assert.equal(state().board.songCheck, "pending");
+  assert.equal(state(observer, true).board.answer.title, "Waterloo");
+  assert(!state(observer, true).board.canCheckSong);
+  assert(
+    !state(one).board.canDeal &&
+      !state().board.canRedraw &&
+      !state().timer.canBuy,
+  );
+  assert(
+    state(one).board.canCheckSong &&
+      state(other).board.canCheckSong &&
+      state(host).board.canCheckSong,
+  );
+  for (const user of [two, observer]) {
+    assert(!state(user).board.canCheckSong);
+    await assert.rejects(send(user, "check-song", { correct: true }), {
+      status: 403,
+    });
+  }
+  await assert.rejects(send(host, "draw"), { status: 409 });
+  await assert.rejects(send(host, "end-turn", { won: true }), { status: 409 });
+  await assert.rejects(send(one, "check-song", { correct: 1 }));
+  await assert.rejects(
+    send(host, "game", {
+      ...state().game,
+      rules: { ...state().game.rules, tokens: false },
+    }),
+    { status: 409 },
+  );
+  const both = await Promise.allSettled([
+    send(one, "check-song", { correct: true, team: "B", year: 2001 }),
+    send(other, "check-song", { correct: false }),
+  ]);
+  assert.deepEqual(
+    both.map((v) => v.status),
+    ["fulfilled", "rejected"],
+  );
+  assert.equal(state().board.songCheck, "earned");
+  assert.equal(state().board.result, "missed");
+  assert.deepEqual(scores(), [
+    [1, 3],
+    [1, 2],
+  ]);
+  assert.deepEqual(scores(observer, true), scores());
+  assert(!state(observer, true).board.scores[0].cards);
+  await send(host, "correct-year", { year: 2000 });
+  assert.deepEqual(scores(), [
+    [2, 3],
+    [1, 2],
+  ]);
+  await send(two, "scan", { code: b });
+  await send(two, "place", { index: 1 });
+  await send(host, "release");
+  await assert.rejects(
+    send(host, "check-song", { correct: true, round: old }),
+    { status: 409 },
+  );
+  await send(two, "check-song", { correct: false });
+  assert.equal(state().board.result, "won");
+  assert.deepEqual(scores(), [
+    [2, 3],
+    [2, 2],
+  ]);
+  await send(host, "game", { ...state().game, duration: 5 });
+  assert.deepEqual(scores(), [
+    [2, 3],
+    [2, 2],
+  ]);
+  const fresh = create().snapshot(host);
+  assert(fresh.game.rules.tokens);
+  assert.deepEqual(
+    fresh.board.scores.map((s) => s.tokens),
+    [2, 2],
+  );
+});
+
+test("Timeline caps team tokens at five, keeps them across settings and resets them for rematches", async (t) => {
+  const { state, send } = await setup(
+    t,
+    { tokens: true, paper: false, target: 5 },
+    { rotate: false, starters: [{ year: 1974 }, { year: 2000 }] },
+  );
+  for (let i = 1; i <= 4; i++) {
+    await send(host, "scan", { code: a });
+    await send(host, "place", { index: 0 });
+    await send(host, "release");
+    await send(host, "check-song", { correct: true });
+    assert.equal(state().board.scores[0].tokens, Math.min(5, 2 + i));
+    assert.equal(state().board.songCheck, i === 4 ? "full" : "earned");
+    if (i === 2) {
+      const game = state().game;
+      await send(host, "game", {
+        ...game,
+        rules: { ...game.rules, tokens: false },
+      });
+      assert.equal(state().board.scores[0].tokens, undefined);
+      await send(host, "game", game);
+      assert.equal(state().board.scores[0].tokens, 4);
+    }
+  }
+  assert.equal(state().board.winner, "A");
+  await send(host, "rematch");
+  assert.deepEqual(
+    state().board.scores.map((s) => s.tokens),
+    [2, 2],
+  );
+  assert.equal(state(one).board.mine, "A");
+  await assert.rejects(
+    send(host, "game", { ...config, rules: { ...rules, tokens: "yes" } }),
+  );
+});
+
+test("A Joker hides the gap until the reveal, cannot be challenged and stays correct after year correction", async (t) => {
+  const { state, send, elapse } = await challenges(
+    t,
+    { tokens: true, target: 5 },
+    { rotate: false },
+  );
+  await send(one, "place", { index: 1 });
+  elapse();
+  await send(one, "release");
+  await send(one, "check-song", { correct: true });
+  await send(one, "scan", { code: b });
+  assert(state(one).board.canJoker);
+  assert(!state(two).board.canJoker);
+  await assert.rejects(send(two, "joker", { gapVersion: 0 }), { status: 403 });
+  await assert.rejects(send(one, "joker", { gapVersion: 1 }), { status: 409 });
+  await send(one, "joker", { gapVersion: 0 });
+  for (const s of [state(), state(two), state(host, true)]) {
+    assert.equal(s.board.scores[0].tokens, 0);
+    assert(
+      s.board.joker &&
+        !s.board.gap &&
+        !s.board.challenge &&
+        !s.board.answer &&
+        !s.board.canRedraw,
+    );
+    assert.doesNotMatch(JSON.stringify(s.board), /Billie|Bad Guy|2019/);
+  }
+  await assert.rejects(send(one, "place", { index: 0 }));
+  await assert.rejects(send(host, "redraw"));
+  await assert.rejects(send(one, "joker", { gapVersion: 0 }));
+  await assert.rejects(send(two, "challenge", { team: "B", index: 0 }));
+  await send(one, "release");
+  await send(other, "check-song", { correct: false });
+  assert.equal(state().board.result, "won");
+  assert.equal(state().board.inserted.index, 1);
+  assert.equal(state().board.gap.before, 1994);
+  await send(host, "correct-year", { year: 1988 });
+  assert.equal(state().board.gap.after, 1994);
+  assert.equal(state().board.inserted.index, 0);
+  assert.equal(state().board.result, "won");
+  assert.equal(state().board.scores[0].tokens, 0);
+});
+
+test("Challenges spend only a valid rival claim and a successful steal leaves the song bonus with the active team", async (t) => {
+  const { state, send, elapse, third } = await challenges(t, { tokens: true });
+  await send(one, "place", { index: 1 });
+  await assert.rejects(send(two, "challenge", { team: "B", index: 1 }));
+  await send(two, "challenge", { team: "B", index: 0 });
+  await assert.rejects(send(two, "challenge", { team: "B", index: 0 }));
+  await assert.rejects(send(third, "challenge", { team: "C", index: 0 }));
+  const scores = () => state().board.scores.map((s) => [s.count, s.tokens]);
+  assert.deepEqual(scores(), [
+    [1, 2],
+    [1, 1],
+    [1, 2],
+  ]);
+  elapse();
+  await send(host, "release");
+  await assert.rejects(send(host, "award-steal", { team: "B", year: 1974 }));
+  await send(one, "check-song", { correct: true });
+  assert.equal(state().board.challenge.phase, "award");
+  await assert.rejects(send(one, "check-song", { correct: true }));
+  await send(host, "award-steal", { team: "B", year: 1974 });
+  assert.deepEqual(scores(), [
+    [1, 3],
+    [2, 1],
+    [1, 2],
+  ]);
+  assert.equal(state().nextTeam, "B");
+  await send(host, "correct-year", { year: 1994 });
+  assert.deepEqual(scores(), [
+    [2, 3],
+    [1, 1],
+    [1, 2],
+  ]);
+  assert(state().board.challenge.claims[0].valid);
+});
+
+test("Only a successful redraw charges the active team, and extra time remains available at zero tokens", async (t) => {
+  t.mock.timers.enable({
+    apis: ["Date", "setTimeout"],
+    now: Date.UTC(2026, 0, 1),
+  });
+  const { room, state, send } = await setup(t, { tokens: true }, { extra: 10 });
+  const balances = () => state().board.scores.map((s) => s.tokens);
+  await send(one, "scan", { code: a });
+  const control = room.player.control;
+  room.player.control = async () => {
+    throw Error("pause failed");
+  };
+  await assert.rejects(send(one, "redraw"), /Keep your token/);
+  assert.deepEqual(balances(), [2, 2]);
+  room.player.control = control;
+  await assert.rejects(send(host, "end-turn", { redraw: true }), {
+    status: 409,
+  });
+  await assert.rejects(send(two, "redraw"), { status: 403 });
+  const paid = await Promise.allSettled([
+    send(one, "redraw"),
+    send(other, "redraw"),
+  ]);
+  assert.deepEqual(
+    paid.map((v) => v.status),
+    ["fulfilled", "rejected"],
+  );
+  assert.deepEqual(balances(), [1, 2]);
+  await assert.rejects(send(host, "scan", { code: a }), /discarded card/);
+  await send(one, "scan", { code: b });
+  await send(host, "redraw");
+  assert.deepEqual(balances(), [0, 2]);
+  await send(one, "scan", { code: a });
+  assert.equal(state().team, "A");
+  assert(!state().board.canRedraw && !state(one).board.canJoker);
+  await assert.rejects(send(host, "redraw"), { status: 403 });
+  t.mock.timers.tick(15000);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert(state(one).timer.canBuy);
+  await send(one, "buy-time", { purchases: 0 });
+  assert.equal(state().timer.remainingMs, 10000);
+  assert(state().timer.running);
+  assert.deepEqual(balances(), [0, 2]);
+  await send(host, "place", { before: 1970 });
+  await send(host, "release");
+  await send(host, "check-song", { correct: true });
+  assert.deepEqual(balances(), [1, 2]);
+});
+
+test("Timeline hints are free even after a team spends both tokens", async (t) => {
+  const { state, send } = await setup(t, { tokens: true, letters: true });
+  await send(one, "scan", { code: a });
+  await send(one, "letter", { field: "title" });
+  await assert.rejects(send(other, "letter", { field: "title" }), {
+    status: 409,
+  });
+  assert.equal(state().board.scores[0].tokens, 2);
+  await send(other, "redraw");
+  await send(one, "scan", { code: b });
+  await send(other, "redraw");
+  await send(one, "scan", { code: a });
+  assert.equal(state().board.scores[0].tokens, 0);
+  await send(one, "letter", { field: "artist" });
+  await send(other, "letter", { field: "title" });
+  assert.deepEqual(state().board.letters, { artist: "A", title: "W" });
+  assert.equal(state().board.scores[0].tokens, 0);
+});
+
+test("Rivals with no tokens cannot reserve a gap, even through the shared phone", async (t) => {
+  const { room, state, send } = await challenges(t, {
+    tokens: true,
+    pass: true,
+  });
+  room.table.balances.set("B", 0);
+  await send(one, "place", { index: 1 });
+  assert.deepEqual(state(one).board.challenge.teams, ["C"]);
+  await assert.rejects(send(one, "challenge", { team: "B", index: 0 }), {
+    status: 403,
+  });
+  await assert.rejects(send(host, "challenge", { team: "B", index: 0 }), {
+    status: 403,
+  });
+  await send(one, "challenge", { team: "C", index: 0 });
+  assert.deepEqual(
+    state().board.scores.map((s) => s.tokens),
+    [2, 0, 1],
+  );
+});
+
+test("A shared paper Joker waits for the printed year and never charges twice", async (t) => {
+  const { state, send, room } = await setup(
+    t,
+    { tokens: true, pass: true },
+    { rotate: false },
+  );
+  await send(one, "scan", { code: a });
+  await send(host, "release");
+  await assert.rejects(send(two, "check-song", { correct: true }), {
+    status: 403,
+  });
+  await send(one, "check-song", { correct: true });
+  await assert.rejects(send(one, "check-song", { correct: true }), {
+    status: 409,
+  });
+  await send(host, "end-turn", { won: false });
+  assert.equal(state().board.scores[0].tokens, 3);
+  room.library.yearHints = {};
+  assert.equal(state(one).board.handoff, "ready");
+  await send(one, "handoff");
+  await send(one, "scan", { code: b });
+  await send(one, "joker", { gapVersion: 0 });
+  await send(one, "release");
+  await send(one, "check-song", { correct: true });
+  assert.equal(state().board.scores[0].tokens, 1);
+  assert(!state().board.result);
+  await assert.rejects(send(host, "end-turn", { won: false }));
+  await send(host, "end-turn", { year: 2019, won: false });
+  assert.equal(state().board.result, "won");
+  assert.equal(state().board.scores[0].tokens, 1);
+  assert.equal(state(one).board.handoff, "ready");
+  await send(one, "handoff");
+  assert(!state().board.answer);
+});
+
+test("Token actions never unlock in other games or a physical-token Timeline", async (t) => {
+  for (const style of ["timeline", "classic", "buzz"]) {
+    const { state, send } = await setup(t, {
+      style,
+      tokens: style !== "timeline",
+    });
+    await send(host, "scan", { code: a });
+    assert.equal(state().game.rules.tokens, undefined);
+    assert(!state().board.canJoker);
+    assert.equal(state().board.scores[0].tokens, undefined);
+    await assert.rejects(send(one, "joker", { gapVersion: 0 }), {
+      status: 403,
+    });
+    await assert.rejects(send(host, "check-song", { correct: true }), {
+      status: 409,
+    });
+  }
+});
+
+test("Challenges lock listening, claims and the public answer to a single ten-second window", async (t) => {
+  const { room, state, send, elapse, third } = await challenges(t);
+  const tv = () => state(observer, true).board;
+  const claim = { team: "B", index: 0 };
+  await assert.rejects(send(two, "challenge", claim), { status: 409 });
+  await send(one, "place", { index: 1 });
+  assert.equal(state().state, "paused");
+  assert.equal(state().timer.running, false);
+  assert.equal(tv().challenge.remainingMs, 10000);
+  assert.equal(tv().challenge.phase, "open");
+  assert.deepEqual(tv().timelineYears, [1994]);
+  assert.equal(tv().gapIndex, 1);
+  assert(!tv().challenge.teams);
+  assert(
+    !state().board.canRelease &&
+      !state().board.canRedraw &&
+      !state().timer.canBuy,
+  );
+  assert(!state(one).board.canAnswer);
+  for (const [user, action, body] of [
+    [host, "release"],
+    [one, "release"],
+    [host, "control", { action: "play" }],
+    [host, "end-turn", { redraw: true }],
+    [host, "redraw"],
+    [one, "place", { index: 0, change: true, gapVersion: 1 }],
+    [one, "guess", { guess: "Change my guess" }],
+    [host, "scan", { code: b }],
+    [two, "reveal"],
+    [two, "challenge", { team: "B", index: 1 }],
+    [two, "challenge", { team: "C", index: 0 }],
+    [one, "challenge", claim],
+    [observer, "challenge", claim],
+    [two, "challenge", { team: "B", before: 1900, after: 2001 }],
+    [two, "challenge", { team: "B", index: -1 }],
+    [two, "challenge", { ...claim, round: "old" }],
+    [host, "challenge", claim],
+    [host, "award-steal", { team: "B", year: 1974 }],
+  ])
+    await assert.rejects(
+      send(user, action, body),
+      (e) => e.status === 400 || e.status === 403 || e.status === 409,
+    );
+  elapse(9999);
+  const results = await Promise.allSettled([
+    send(two, "challenge", claim),
+    send(third, "challenge", { team: "C", index: 0 }),
+  ]);
+  assert.deepEqual(
+    results.map((r) => r.status),
+    ["fulfilled", "rejected"],
+  );
+  assert.equal(tv().challenge.claims.length, 1);
+  assert.equal(tv().challenge.remainingMs, 1);
+  assert(!tv().challenge.claims[0].valid);
+  assert.doesNotMatch(JSON.stringify(tv()), /Waterloo|ABBA|1974/);
+  await assert.rejects(send(host, "release"), { status: 409 });
+  elapse(1);
+  assert.equal(tv().challenge.phase, "closed");
+  assert(state(one).board.canRelease && state().board.canRelease);
+  await assert.rejects(
+    send(third, "challenge", { team: "C", index: 0 }),
+    /closed/,
+  );
+  assert(!tv().answer);
+  await assert.rejects(send(two, "release"), { status: 403 });
+  await send(other, "release");
+  assert.equal(tv().challenge.phase, "award");
+  assert.equal(tv().answer.year, 1974);
+  assert.equal(tv().challenge.claims[0].valid, true);
+  assert.equal(state().board.canDeal, false);
+  assert(!state().board.result);
+  await assert.rejects(send(host, "scan", { code: b }), { status: 409 });
+  await assert.rejects(send(host, "end-turn", { year: 1974, won: true }), {
+    status: 409,
+  });
+  await assert.rejects(send(two, "award-steal", { ...claim, year: 1974 }), {
+    status: 403,
+  });
+  await assert.rejects(send(host, "award-steal", { team: "C", year: 1974 }), {
+    status: 409,
+  });
+  await assert.rejects(send(host, "award-steal", { ...claim, year: 1988 }), {
+    status: 409,
+  });
+  await send(host, "award-steal", { team: "B", year: 1974 });
+  await assert.rejects(send(host, "award-steal", { team: "B", year: 1974 }), {
+    status: 409,
+  });
+  assert.equal(tv().result, "stolen");
+  assert.equal(tv().awarded, "B");
+  assert.deepEqual(
+    tv().scores.map((s) => s.count),
+    [1, 2, 1],
+  );
+  assert.deepEqual(tv().timelineYears, [1970, 1974]);
+  assert.deepEqual(tv().inserted, { index: 1, before: 1970, after: null });
+  assert.equal(state().nextTeam, "B");
+  await send(two, "scan", { code: b });
+  assert.equal(room.card.team, "B");
+  assert(!tv().challenge && !tv().answer && !tv().inserted);
+  assert.equal(tv().songNumber, 2);
+});
+test("A same-year tie always belongs to the original team and keeps the spent token visible", async (t) => {
+  const { state, send, elapse } = await challenges(
+    t,
+    { target: 2 },
+    { starters: [{ year: 1974 }, { year: 1994 }, { year: 1994 }] },
+  );
+  await send(one, "place", { index: 0 });
+  await send(two, "challenge", { team: "B", index: 1 });
+  elapse();
+  await send(host, "release");
+  const board = state(observer, true).board;
+  assert.equal(board.winner, "A");
+  assert.equal(board.result, "won");
+  assert.equal(board.challenge.phase, "settled");
+  assert.equal(board.challenge.claims[0].valid, true);
+  assert.equal(board.awarded, "A");
+  assert.deepEqual(
+    board.scores.map((s) => s.count),
+    [2, 1, 1],
+  );
+  await assert.rejects(send(host, "award-steal", { team: "B", year: 1974 }), {
+    status: 409,
+  });
+  await send(host, "correct-year", { year: 2001 });
+  assert.equal(state().board.winner, undefined);
+  assert.equal(state().board.challenge.phase, "award");
+  await send(host, "award-steal", { team: "B", year: 2001 });
+  assert.equal(state().board.winner, "B");
+  assert.equal(state().board.answer.year, 2001);
+  await send(host, "rematch");
+  assert(!state().board.challenge && !state().played);
+  assert.equal(state().game.rules.challenges, true);
+});
+test("Only a fitting rival can win. Rechecking a stolen year removes that award and restores the turn order", async (t) => {
+  const { room, state, send, elapse, third } = await challenges(t, {
+    target: 3,
+  });
+  room.table.records.get("A").push({ year: 1980, title: "Start" });
+  await send(one, "place", { index: 2 });
+  await send(two, "challenge", { team: "B", index: 1 });
+  await assert.rejects(send(two, "challenge", { team: "B", index: 0 }), {
+    status: 403,
+  });
+  await send(third, "challenge", { team: "C", index: 0 });
+  elapse();
+  await send(host, "release");
+  await assert.rejects(send(host, "award-steal", { team: "B", year: 1974 }), {
+    status: 409,
+  });
+  await send(host, "award-steal", { team: "C", year: 1974 });
+  assert.equal(state().nextTeam, "B");
+  assert.equal(state().board.scores[2].count, 2);
+  assert.equal(state().board.inserted.after, 1988);
+  await send(host, "correct-year", { year: 1994 });
+  assert.deepEqual(
+    state().board.scores.map((s) => s.count),
+    [3, 1, 1],
+  );
+  assert.equal(state().board.winner, "A");
+  assert.equal(state().board.result, "won");
+});
+test("Shared paper play checks physical borders and allows only one host award before handoff", async (t) => {
+  const { send, state, elapse } = await challenges(t, {
+    pass: true,
+    paper: true,
+  });
+  await assert.rejects(send(host, "release"), { status: 409 });
+  await send(one, "place", { before: 1980, after: 1990 });
+  await assert.rejects(
+    send(one, "challenge", { team: "B", before: 1970, after: 1990 }),
+    { status: 409 },
+  );
+  await send(one, "challenge", { team: "B", after: 1980 });
+  await assert.rejects(send(one, "challenge", { team: "C", after: 1980 }), {
+    status: 409,
+  });
+  await send(host, "challenge", { team: "C", before: 1990 });
+  elapse();
+  await send(one, "release");
+  assert(!state().board.handoff);
+  await send(host, "award-steal", { team: "B", year: 1974 });
+  assert.equal(state().board.handoff, "ready");
+  await send(one, "handoff");
+  assert(!state().board.answer);
+  assert(state().board.canDeal);
+});
+test("No valid rival resolves a miss automatically, without allowing a redraw or an early flip", async (t) => {
+  const { send, state, elapse } = await challenges(t);
+  await send(one, "place", { index: 1 });
+  elapse();
+  await send(host, "release");
+  assert.equal(state().board.result, "missed");
+  assert.equal(state().board.challenge.phase, "settled");
+  assert(state().board.canDeal);
+  assert.equal(state().nextTeam, "B");
+  await assert.rejects(send(host, "award-steal", { team: "B", year: 1974 }), {
+    status: 409,
+  });
+});
+test("Challenges cannot run alongside opponent peeks or without a rival", async (t) => {
+  await assert.rejects(setup(t, { challenges: true, reveal: "opponents" }), {
+    status: 400,
+  });
+  await assert.rejects(setup(t, { challenges: true }, { teams: ["A"] }), {
+    status: 400,
+  });
+});
+
+test("Only hosts see the saved setup for each game, without turns, seats or starters", async (t) => {
+  const { create, data, state, send } = await setup(
+    t,
+    {},
+    { djs: ["DJ One"], starters: [{ year: 1994 }, { year: 2001 }] },
+  );
+  const first = state().game;
+  delete data.room.gameDefaults; // existing installation
+  await send(host, "game", {
+    ...config,
+    duration: 5,
+    extra: 45,
+    teams: ["Red", "Green"],
+    djs: ["DJ Two"],
+    nextTeam: "Green",
+    nextDj: "DJ Two",
+    rules: { ...rules, style: "buzz", voting: false, answerSeconds: 5 },
+  });
+  const second = state().game;
+  await send(host, "game", {
+    ...config,
+    duration: 0,
+    rules: { ...rules, style: "classic", reveal: "opponents" },
+  });
+  const preferences = ({ rules, rotate, duration, extra }) => ({
+    rules,
+    rotate,
+    duration,
+    extra,
+  });
+  const expected = {
+    timeline: preferences(first),
+    buzz: preferences(second),
+    classic: preferences(state().game),
+  };
+  const fresh = create();
+  assert.deepEqual(fresh.snapshot(host).gameDefaults, expected);
+  assert(!JSON.stringify(expected).includes("1994"));
+  assert.equal(fresh.snapshot(one).gameDefaults, undefined);
+  assert.equal(fresh.snapshot(host, true).gameDefaults, undefined);
+  assert.equal(fresh.snapshot(host).round, undefined);
+  await assert.rejects(
+    send(host, "game", { ...config, rules: { ...rules, target: 1 } }),
+  );
+  assert.deepEqual(state().gameDefaults, expected);
+  await send(host, "game", { ...second, duration: 10 });
+  assert.deepEqual(create().snapshot(host).gameDefaults, {
+    ...expected,
+    buzz: { ...expected.buzz, duration: 10 },
+  });
+});
+
+const completeClassic = {
+  ...rules,
+  style: "classic",
+  guard: false,
+  reveal: "private",
+  completeOnly: true,
+};
+test("Complete cards only rejects incomplete scans without revealing, linking or taking a turn", async (t) => {
+  const { room, state, send, create } = await setup(t, completeClassic);
+  assert.equal(create().game.rules.completeOnly, true);
+  assert.equal(state().board.completeCards, 4);
+  assert.equal(state(one).board.completeCards, undefined);
+  assert.equal(state(host, true).board.completeCards, undefined);
+  const old = room.player.current;
+  const code = "hitstergame.com/nl/90003";
+  const key = room.cards.parse(code).key;
+  const search = t.mock.method(room.player, "search");
+  const resolve = t.mock.method(room.cards, "resolve");
+  for (const user of [host, one]) {
+    for (const scan of [
+      code,
+      "hitstergame.com/nl/90005",
+      "hitstergame.com/nl/12345",
+    ])
+      await assert.rejects(send(user, "scan", { code: scan }), {
+        status: 409,
+        message: "This card isn’t complete. Scan another card.",
+      });
+    await assert.rejects(send(user, "search", { code, query: "ABBA" }), {
+      status: 403,
+    });
+    await assert.rejects(send(user, "link", { code, token: "old" }), {
+      status: 403,
+    });
+  }
+  assert.equal(resolve.mock.callCount(), 0);
+  assert.equal(search.mock.callCount(), 0);
+  assert.equal(room.player.current, old);
+  assert.equal(state().played, false);
+  assert.equal(state().nextTeam, "A");
+  assert.equal(state().busy, false);
+  assert((await send(host, "library")).rows.some((r) => r.key === key));
+  // Disabling restores ordinary unguarded Classic, including guest linking.
+  await send(host, "game", {
+    ...config,
+    rules: { ...completeClassic, completeOnly: false },
+  });
+  assert((await send(one, "scan", { code })).choices);
+  await assert.rejects(
+    send(host, "game", {
+      ...config,
+      rules: { ...completeClassic, completeOnly: "true" },
+    }),
+    /game options/,
+  );
+});
+
+test("The first review suggestion plays without approval and a saved override still wins", async (t) => {
+  const { room, state, send } = await setup(t, completeClassic);
+  const code = "hitstergame.com/nl/90003",
+    key = room.cards.parse(code).key;
+  const options = [
+    { title: "One More Time", artist: "Daft Punk", query: "Daft Punk" },
+    { title: "Waterloo", artist: "ABBA" },
+  ];
+  room.cards.matches[key] = { options };
+  room.library.yearHints = {
+    ...room.library.yearHints,
+    [key]: { year: 2000, source: "Release date" },
+  };
+  room.library.touch(key);
+  assert.equal(room.library.row(key).date.review, true);
+  assert.equal(state(one).board.readyCards, 5);
+  assert(room.table.pool().some((x) => x.track === options[0]));
+  await send(one, "scan", { code });
+  assert.equal(room.player.current.title, options[0].title);
+  assert.equal(room.library.row(key).status, "review");
+  assert.equal(room.cards.overrides[key], undefined);
+  for (const snap of [state(two), state(host, true)]) {
+    assert(!JSON.stringify(snap).includes(options[0].title));
+    assert(!JSON.stringify(snap).includes(options[0].artist));
+  }
+  room.updateMapping(key, options[1]);
+  assert.equal(room.table.completeTrack(key).title, "Waterloo");
+  room.updateMapping(key);
+  room.cards.matches[key] = { options, error: "Lookup failed" };
+  room.library.touch(key);
+  assert.equal(state().board.readyCards, 4);
+  assert(!room.table.completeTrack(key));
+});
+
+test("Complete draws and scans reject missing details, a missing year and a vanished recording", async (t) => {
+  const { room, state, send } = await setup(t, completeClassic);
+  const key = room.cards.parse(a).key;
+  room.library.yearHints = {};
+  room.library.touch(key);
+  assert.equal(state().board.readyCards, 0);
+  await assert.rejects(send(host, "draw"), /songs and years/);
+  await assert.rejects(send(one, "scan", { code: a }), /isn’t complete/);
+  const { row } = await send(host, "year-save", {
+    key,
+    version: room.library.row(key).version,
+    year: 1974,
+  });
+  assert.equal(state(one).board.readyCards, 1);
+  const real = { title: "Waterloo", artist: "ABBA" };
+  for (const broken of [
+    { title: " " },
+    { artist: " " },
+    { title: null },
+    { artist: null },
+    { performer: " " },
+  ]) {
+    room.cards.matches[key] = { match: { ...real, ...broken } };
+    room.library.touch(key);
+    assert.equal(state(one).board.readyCards, 0);
+  }
+  room.cards.matches[key] = { match: real };
+  room.library.touch(key);
+  assert.equal(state(one).board.readyCards, 1);
+  const search = t.mock.method(room.player, "search", async () => [
+    demoCards[room.cards.parse(b).key],
+  ]);
+  await assert.rejects(send(one, "scan", { code: a }), {
+    status: 409,
+    message: "Recording unavailable. Scan another card.",
+  });
+  assert.equal(state().played, false);
+  search.mock.restore();
+  await send(one, "draw");
+  assert.equal(room.card.key, key);
+  assert.equal(state().team, "A");
+  const round = room.card.round;
+  await send(host, "year-save", {
+    key,
+    version: room.library.row(key).version,
+    remove: true,
+  });
+  assert.equal(row.date.verified, true);
+  assert.equal(state().board.readyCards, 0);
+  await assert.rejects(send(host, "scan", { code: b }), /isn’t complete/);
+  assert.equal(room.card.round, round);
+  assert.equal(room.player.current.title, "Waterloo");
+});
+
+test("Timeline starters and Buzzer redraws use complete recordings and the saved rule for each game", async (t) => {
+  const { room, state, send, create } = await setup(t, {
+    completeOnly: true,
+    paper: false,
+  });
+  const key = room.cards.parse(a).key;
+  room.library.yearHints = { ...room.library.yearHints };
+  delete room.library.yearHints[key];
+  room.library.touch(key);
+  await send(host, "deal-starters");
+  assert(!room.table.drawn.has(key));
+  assert.equal(room.table.drawn.size, 2);
+  await assert.rejects(send(one, "scan", { code: a }), /isn’t complete/);
+  await send(host, "game", {
+    ...config,
+    rules: { ...rules, style: "buzz", shared: true, completeOnly: true },
+  });
+  await send(host, "scan", { code: b });
+  await send(host, "redraw");
+  await assert.rejects(send(host, "scan", { code: a }), /isn’t complete/);
+  assert.equal(state().board.result, "redraw");
+  await send(host, "draw");
+  assert.notEqual(room.card.key, key);
+  const defaults = create().snapshot(host).gameDefaults;
+  assert.equal(defaults.buzz.rules.completeOnly, true);
+  assert.equal(defaults.timeline.rules.completeOnly, true);
 });
