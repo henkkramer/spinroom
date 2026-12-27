@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BellRing,
   Check,
@@ -11,11 +11,14 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Timer,
+  WandSparkles,
   X,
 } from "lucide-react";
 import {
   api,
   initialRules,
+  oneBuzzPerSong,
   message,
   type Room,
   type Answer,
@@ -100,25 +103,43 @@ export function TurnFace({ room, send, pending }: Props) {
     caption =
       c.phase === "answer"
         ? c.own
-          ? "Tap to check privately"
+          ? oneBuzzPerSong(rules)
+            ? "Flip for everyone"
+            : "Tap to check privately"
           : c.own === false
             ? "Waiting for " + b.buzz
             : "Answer time"
         : c.phase === "confirm"
-          ? c.own
+          ? c.canDecide
             ? "Confirm below"
             : "Waiting for confirmation"
-          : "Private check";
+          : c.canDecide && !c.own
+            ? "Mark the answer below"
+            : "Private check";
     if (c.phase === "answer" && c.own) {
       action = caption;
       flip = () => void send("judge");
     }
+  } else if (buzz && room.timer?.recovery && !b.result) {
+    if (room.host) {
+      caption = action =
+        room.timer.recovery === "pause"
+          ? "Flip to pause & reveal"
+          : "Flip to end & reveal";
+      flip = () => void send("release");
+    } else caption = "Waiting for the host to flip";
+  } else if (b.challenge?.phase === "open") {
+    caption = "Claim a free gap below";
+    if (!b.challenge.teams?.length)
+      caption = b.challenge.full ? "Claims are in" : "Waiting for rivals";
   } else if (b.canFlipForAll) {
     caption = action = "Flip for everyone";
     flip = () => void send("reveal");
   } else if (release) {
     caption = action = timeline
-      ? "Flip to reveal & score"
+      ? rules.tokens
+        ? "Flip to check the song"
+        : "Flip to reveal & score"
       : "Flip for everyone";
     flip = () => void send("release");
   } else if (b.answer || canTap) {
@@ -145,11 +166,12 @@ export function TurnFace({ room, send, pending }: Props) {
       ? "Out this song"
       : "Buzz when you know it";
   else if (timeline)
-    caption = b.gap
-      ? "Waiting for reveal"
-      : b.canAnswer
-        ? "Pick a gap to reveal"
-        : "Waiting for " + (room.team || "the team");
+    caption =
+      b.gap || b.joker
+        ? "Waiting for reveal"
+        : b.canAnswer
+          ? "Pick a gap to reveal"
+          : "Waiting for " + (room.team || "the team");
   else if (ready && b.tapped) {
     caption =
       ready.ready === ready.total ? "Waiting for host" : "Waiting for everyone";
@@ -159,6 +181,7 @@ export function TurnFace({ room, send, pending }: Props) {
     <CardFace
       room={room}
       song={song}
+      idleTitle={room.timer?.recovery ? "Unconfirmed" : undefined}
       caption={caption}
       action={action || caption}
       flip={flip}
@@ -176,6 +199,9 @@ export function Transport({
     timer = room.timer!,
     rules = room.game?.rules ?? initialRules;
   const buying = !b.watching && timer.canBuy && (room.host || room.guestScans);
+  const free = rules.style === "timeline";
+  const tokens = b.scores.find((s) => s.team === room.team)?.tokens;
+  const extra = timer.extra === 60 ? "1m" : timer.extra + "s";
   const playing =
     timer.starting || room.state === "playing" || room.state === "loading";
   const disabled = pending || timer.pending || !!b.buzz;
@@ -183,13 +209,42 @@ export function Transport({
     ? "Watching only"
     : b.buzz || b.attempt
       ? "Time and redraw locked after the first buzz"
-      : !room.host
-        ? "Host controls playback"
-        : timer.canBuy
-          ? "Spend a token to keep listening"
-          : "";
+      : free && timer.canBuy
+        ? "Add time if the table agrees. No token needed."
+        : tokens === 0 && b.canAnswer && rules.redraw
+          ? "No tokens left. Name the artist and title to earn one."
+          : !room.host
+            ? "Host controls playback"
+            : timer.canBuy
+              ? "Spend a token to keep listening"
+              : "";
   return (
     <>
+      {b.tools?.wager &&
+        !b.tools.betCall &&
+        !b.released &&
+        !b.challenge &&
+        (b.canAnswer || room.host) &&
+        timer.remainingMs === 0 && (
+          <div className="playRow">
+            <button
+              className="light"
+              onClick={() =>
+                send("table-tool", { op: "bet-call", answered: false })
+              }
+            >
+              No answer
+            </button>
+            <button
+              className="go"
+              onClick={() =>
+                send("table-tool", { op: "bet-call", answered: true })
+              }
+            >
+              Answered in 5s
+            </button>
+          </div>
+        )}
       <div
         className="transportRow"
         role="group"
@@ -204,7 +259,7 @@ export function Transport({
             disabled ||
             !room.host ||
             (!playing && !!timer.seconds && timer.remainingMs === 0) ||
-            (!room.active && !timer.starting)
+            (!room.active && !timer.starting && timer.recovery !== "pause")
           }
           onClick={() =>
             send("control", { action: playing ? "pause" : "play" })
@@ -218,14 +273,18 @@ export function Transport({
         </button>
         <button
           className={buying ? "buy buyTimeActive" : "buy"}
-          title="1 token"
+          title={free ? "Extra time is free" : "1 token"}
           disabled={!buying || disabled}
           onClick={() => send("buy-time", { purchases: timer.purchases })}
         >
-          <Coins />
-          {timer.extra
-            ? "Buy +" + (timer.extra === 60 ? "1m" : timer.extra + "s")
-            : "Buy rest"}
+          {free ? <Timer /> : <Coins />}
+          {free
+            ? timer.extra
+              ? "Add " + extra
+              : "Play rest"
+            : timer.extra
+              ? "Buy +" + extra
+              : "Buy rest"}
         </button>
         <button
           aria-label="Redraw 1 token"
@@ -245,7 +304,7 @@ export function Transport({
         <div className="hints">
           <span>
             <Lightbulb />
-            Hints <i>·</i> 1 token
+            Hints <i>·</i> {free ? "Free" : "1 token"}
           </span>
           {(["artist", "title"] as const).map((field) => (
             <button
@@ -273,6 +332,8 @@ export function Placement({ room, send, pending }: Props) {
   const [extra, setExtra] = useState("");
   const [version, setVersion] = useState(0);
   const paper = room.game?.rules?.paper;
+  const challenges = room.game?.rules?.challenges;
+  const tokens = b.scores.find((s) => s.team === room.team)?.tokens;
   const [lo, setLo] = useState(""),
     [hi, setHi] = useState("");
   const years = (b.scores.find((s) => s.team === room.team)?.cards ?? [])
@@ -282,7 +343,7 @@ export function Placement({ room, send, pending }: Props) {
     void send("place", { ...data, change: !!b.gap, gapVersion: version });
     setExtra("");
   }
-  function show(next: "paper" | "all") {
+  function show(next: "paper" | "all" | "joker") {
     setVersion(b.gapVersion ?? 0);
     setLo(String(b.gap?.before ?? ""));
     setHi(String(b.gap?.after ?? ""));
@@ -300,8 +361,32 @@ export function Placement({ room, send, pending }: Props) {
     </button>
   ));
   if (!b.canAnswer) return null;
+  if (b.joker)
+    return (
+      <div className="pickSummary">
+        <WandSparkles /> Joker ready · Flip to place automatically
+      </div>
+    );
+  const joker = !room.game?.rules?.trade &&
+    (tokens != null || room.game?.rules?.physical) && (
+      <button
+        type="button"
+        className="joker"
+        aria-label="Joker for 3 tokens"
+        disabled={!b.canJoker || pending}
+        onClick={() => show("joker")}
+      >
+        <WandSparkles /> Joker · 3 <Coins />
+      </button>
+    );
   return (
     <section className="placement">
+      {challenges && (
+        <small className="lockHint">
+          A placement locks your gap and starts the 10s challenge.
+        </small>
+      )}
+      {(paper || b.gap) && joker && <div className="jokerRow">{joker}</div>}
       {b.gap ? (
         <div className="pickSummary">
           <LockKeyhole /> Placed <strong>{gapLabel(b.gap)}</strong>
@@ -319,7 +404,8 @@ export function Placement({ room, send, pending }: Props) {
       ) : (
         <>
           <div className="rowTitle">
-            <h3>Pick the gap</h3>
+            <h3>{joker ? "Pick a gap" : "Pick the gap"}</h3>
+            {joker}
             <button className="moreGaps" onClick={() => show("all")}>
               All {years.length + 1} gaps <ChevronDown />
             </button>
@@ -337,13 +423,43 @@ export function Placement({ room, send, pending }: Props) {
           </span>
         </div>
       )}
-      {extra && (
+      {extra === "joker" && (
+        <Modal
+          heading="Use a Joker?"
+          close={() => setExtra("")}
+          focusInput={false}
+        >
+          <div className="stack">
+            <p>
+              {room.team} will spend 3 of {tokens} tokens. Flip when ready to
+              place the song correctly. Rivals cannot challenge a Joker.
+            </p>
+            <button
+              className="primary"
+              disabled={!b.canJoker || pending}
+              onClick={() => {
+                void send("joker", { gapVersion: version });
+                setExtra("");
+              }}
+            >
+              Spend 3 tokens
+            </button>
+            <button className="soft" onClick={() => setExtra("")}>
+              Cancel
+            </button>
+          </div>
+        </Modal>
+      )}
+      {(extra === "paper" || extra === "all") && (
         <Modal
           heading={extra === "all" ? "Pick the gap" : "Paper timeline"}
           close={() => setExtra("")}
         >
           <div className="stack">
-            <p>Equal years count on either side.</p>
+            <p>
+              Equal years count on either side.
+              {challenges && " Placing starts the 10s challenge."}
+            </p>
             {extra === "all" ? (
               <div className="gapList">{choices}</div>
             ) : (
@@ -388,6 +504,264 @@ export function Placement({ room, send, pending }: Props) {
     </section>
   );
 }
+export function ChallengePanel({ room, pending, send }: Props) {
+  const b = room.board!,
+    c = b.challenge!;
+  const [picked, pick] = useState("");
+  const [earlier, setEarlier] = useState("");
+  const [later, setLater] = useState("");
+  const teams = c.teams ?? [];
+  const team = teams.includes(picked)
+    ? picked
+    : !picked && b.mine && teams.includes(b.mine)
+      ? b.mine
+      : teams.length === 1
+        ? teams[0]
+        : "";
+  const eligible = c.claims.filter((c) => c.valid);
+  const years = (b.scores.find((s) => s.team === room.team)?.cards ?? [])
+    .map((t) => t.year)
+    .filter((y): y is number => !!y);
+  const paper = room.game?.rules?.paper;
+  const tracked = room.game?.rules?.tokens && !room.game?.rules.physical;
+  const balance = (name?: string) =>
+    b.scores.find((s) => s.team === name)?.tokens;
+  const awarded = c.phase === "award";
+  const selecting = teams.length > 0;
+  const claim = (data: object) => void send("challenge", { team, ...data });
+  if (awarded)
+    return (
+      <section className="stealPanel" aria-label="Successful challengers">
+        <strong>
+          {room.team} missed · {b.answer?.year}
+        </strong>
+        <p>
+          {room.host
+            ? "Award the card to a successful challenger."
+            : "Waiting for the host to award the card."}
+        </p>
+        {eligible.map(({ team, gap }) =>
+          room.host ? (
+            <button
+              className="go"
+              key={team}
+              disabled={pending}
+              aria-label={"Award card to " + team}
+              onClick={() =>
+                send("award-steal", { team, year: b.answer?.year })
+              }
+            >
+              <Check /> Award to {team} · {gapLabel(gap)}
+            </button>
+          ) : (
+            <strong key={team}>
+              {team} · {gapLabel(gap)}
+            </strong>
+          ),
+        )}
+      </section>
+    );
+  return (
+    <section className="stealPanel" aria-label="Timeline challenges">
+      <div className="claimTop">
+        <strong>
+          {room.team} · {gapLabel(b.gap!)}
+        </strong>
+        <span>
+          <Coins /> 1 token
+        </span>
+      </div>
+      {selecting ? (
+        <>
+          {teams.length > 1 ? (
+            <label className="rivalPick">
+              Claim for
+              <select
+                value={team}
+                onChange={(event) => pick(event.target.value)}
+                aria-label="Challenging team"
+              >
+                <option value="" disabled>
+                  Choose rival
+                </option>
+                {teams.map((name) => (
+                  <option key={name} value={name}>
+                    {name}
+                    {tracked && " · " + balance(name) + " left"}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p>
+              Claim a gap for <strong>{team}</strong>.{" "}
+              {tracked
+                ? "Balance · " + balance(team) + "/5"
+                : "Pay at the table."}
+            </p>
+          )}
+          <button
+            type="button"
+            className="soft rivalPass"
+            disabled={!team || pending}
+            onClick={() => send("table-tool", { op: "pass", team })}
+          >
+            Pass{team ? " · " + team : ""}
+          </button>
+          {paper ? (
+            <form
+              className="paperClaim"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (team && (earlier || later))
+                  claim({
+                    before: earlier ? Number(earlier) : null,
+                    after: later ? Number(later) : null,
+                  });
+              }}
+            >
+              <input
+                aria-label="Challenger earlier year"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                value={earlier}
+                placeholder="Earlier"
+                onChange={(e) => setEarlier(e.target.value)}
+              />
+              <input
+                aria-label="Challenger later year"
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                value={later}
+                placeholder="Later"
+                onChange={(e) => setLater(e.target.value)}
+              />
+              <button
+                className="go"
+                disabled={!team || pending || !(earlier || later)}
+              >
+                Claim
+              </button>
+            </form>
+          ) : (
+            <div className="claimGrid">
+              {Array.from({ length: years.length + 1 }, (_, index) => {
+                const taken =
+                  index === b.gapIndex
+                    ? room.team
+                    : c.claims.find((choice) => choice.index === index)?.team;
+                const label = gapLabel({
+                  before: years[index - 1] ?? null,
+                  after: years[index] ?? null,
+                });
+                return (
+                  <button
+                    key={index}
+                    type="button"
+                    className={taken ? "taken" : "free"}
+                    disabled={!!taken || !team || pending}
+                    aria-label={
+                      taken ? label + " taken by " + taken : "Claim " + label
+                    }
+                    onClick={() => claim({ index })}
+                  >
+                    <strong>{label}</strong>
+                    <small>{taken ?? "Claim"}</small>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </>
+      ) : (
+        <p role="status">
+          {c.phase === "closed"
+            ? b.canRelease
+              ? "Flip the record to check the placements."
+              : "Waiting for the active team or host to flip."
+            : c.claims.some((v) => v.team === b.mine)
+              ? tracked
+                ? "Gap reserved. 1 token spent."
+                : "Gap reserved. Spend one token at the table."
+              : b.mine !== room.team && balance(b.mine) === 0
+                ? "No tokens left to challenge."
+                : c.full
+                  ? "All available claims are in. Wait for the countdown."
+                  : "Rivals have ten seconds to claim a free gap."}
+        </p>
+      )}
+      {c.phase === "closed" && c.claims.some((v) => v.team === b.mine) && (
+        <small>
+          {tracked
+            ? "Gap reserved. 1 token spent."
+            : "Gap reserved. Spend one token at the table."}
+        </small>
+      )}
+      {(!selecting || paper) && c.claims.length > 0 && (
+        <div className="claimList">
+          {c.claims.map((v) => (
+            <span key={v.team}>
+              <Coins /> {v.team} · {gapLabel(v.gap)}
+            </span>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+export function PlacementResult({ room }: { room: Room }) {
+  const b = room.board!,
+    c = b.challenge,
+    scored = b.answer?.year;
+  if (!b.gap || !scored || b.peek) return null;
+  if (b.joker)
+    return (
+      <p>
+        Joker placed {scored}
+        {b.gap.before || b.gap.after ? " · " + gapLabel(b.gap) : ""}
+      </p>
+    );
+  if (b.result === "stolen" && b.inserted)
+    return (
+      <p>
+        {b.awarded} adds {scored}
+        {b.inserted.before || b.inserted.after
+          ? " · " + gapLabel(b.inserted)
+          : " to their timeline"}
+        .{!b.winner && " Next turn · " + room.nextTeam}
+      </p>
+    );
+  const tied = c?.claims.filter((v) => v.valid);
+  if (b.result === "won" && tied?.length)
+    return (
+      <p>
+        {scored} fits {tied.length === 1 ? "both" : "multiple"} placements.{" "}
+        {room.team} keeps the card. {tied.map((t) => t.team).join(", ")}{" "}
+        {tied.length === 1 ? "spends one token" : "spend one token each"}.
+      </p>
+    );
+  return (
+    <p>
+      {gapLabel(b.gap)} · {scored}
+      {scored === b.gap.before || scored === b.gap.after
+        ? " counts on either side"
+        : b.awarded
+          ? " fits"
+          : " falls outside the gap"}
+      {c?.claims.length
+        ? " · " +
+          c.claims.length +
+          " token" +
+          (c.claims.length === 1 ? "" : "s") +
+          " spent"
+        : ""}
+    </p>
+  );
+}
+
 export function Guess({ room, pending, send }: Props) {
   const b = room.board!;
   const [guess, setGuess] = useState("");
@@ -441,12 +815,89 @@ export function Guess({ room, pending, send }: Props) {
   );
 }
 
+function DecisionButtons({
+  confirm,
+  delay,
+  pending,
+  decide,
+}: {
+  confirm: boolean;
+  delay?: number;
+  pending: boolean;
+  decide: (ok: boolean) => void;
+}) {
+  // Remount for each question. Hold from the first render, even when a
+  // phone received the phase change later than the rest of the table.
+  const [wait] = useState(delay ?? 0);
+  const [locked, setLocked] = useState(wait > 0);
+  useEffect(() => {
+    if (!wait) return;
+    const timer = window.setTimeout(() => setLocked(false), wait);
+    return () => window.clearTimeout(timer);
+  }, [wait]);
+  return (
+    <div className="playRow" aria-busy={locked}>
+      {[false, true].map((ok) => (
+        <button
+          key={String(ok)}
+          disabled={pending || locked}
+          className={ok ? "go" : "light"}
+          onClick={() => decide(ok)}
+        >
+          {ok ? <Check /> : <X />}
+          {confirm ? (ok ? "Yes" : "No") : ok ? "Correct" : "Incorrect"}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function SongCheck({ room, pending, send }: Props) {
+  const b = room.board!;
+  const balance = b.scores.find((s) => s.team === room.team)?.tokens;
+  return (
+    <div className="votes songCheck" aria-live="polite">
+      <h3>Artist and title correct?</h3>
+      {b.guess && <p className="songGuess">{b.guess}</p>}
+      <p>
+        {!b.canCheckSong
+          ? "Waiting for " + room.team + " or the host."
+          : b.tools?.wager
+            ? b.tools.betCall === "missed"
+              ? "The bet was missed. Continue to score the placement."
+              : "Correct returns the stake plus a token, up to 5."
+            : balance === 5
+              ? "Already at 5 tokens. Placement scores separately."
+              : "Correct earns 1 token. Placement scores separately."}
+      </p>
+      {b.canCheckSong && b.tools?.betCall === "missed" ? (
+        <button
+          className="go"
+          onClick={() => send("check-song", { correct: false })}
+        >
+          Score placement
+        </button>
+      ) : (
+        b.canCheckSong && (
+          <DecisionButtons
+            confirm={false}
+            pending={pending}
+            decide={(correct) => send("check-song", { correct })}
+          />
+        )
+      )}
+    </div>
+  );
+}
+
 export function Buzzer({ room, pending, send }: Props) {
   const b = room.board!,
     c = b.contest;
   const out = b.out.includes(b.mine || "");
-  const shared = room.game?.rules?.shared;
-  const trust = shared || room.game?.rules?.voting === false;
+  const rules = room.game?.rules ?? initialRules;
+  const shared = rules.shared;
+  const oneBuzz = oneBuzzPerSong(rules);
+  const trust = rules.voting === false;
   if (c?.phase === "assign")
     return (
       <div className="votes" aria-live="polite">
@@ -469,6 +920,14 @@ export function Buzzer({ room, pending, send }: Props) {
         )}
       </div>
     );
+  if (!c && room.timer?.recovery)
+    return (
+      <div className="quiet" role="status">
+        {room.host
+          ? "Flip the card to show the answer and end this song without a point."
+          : "The host can end this song without a point."}
+      </div>
+    );
   if (!c)
     return (
       <div className="buzzBox">
@@ -481,13 +940,17 @@ export function Buzzer({ room, pending, send }: Props) {
                 ? b.out.join(", ") + " out this song"
                 : shared
                   ? b.canBuzz
-                    ? "First to tap answers. Track misses at the table."
+                    ? oneBuzz
+                      ? "One buzz. First to tap answers."
+                      : "First to tap answers. Track misses at the table."
                     : "Buzz on the shared phone."
                   : !b.mine
                     ? "Join a team before the next song."
-                    : "First to buzz gets " +
-                      (room.game?.rules?.answerSeconds ?? 10) +
-                      " seconds to answer."}
+                    : oneBuzz
+                      ? "One buzz for this song. Say your answer aloud."
+                      : "First to buzz gets " +
+                        (room.game?.rules?.answerSeconds ?? 10) +
+                        " seconds to answer."}
         </div>
         <button
           className="buzzNow"
@@ -513,7 +976,9 @@ export function Buzzer({ room, pending, send }: Props) {
           <h3>{c.own ? "Answer out loud" : b.buzz + " buzzed first"}</h3>
           <p>
             {c.own
-              ? "Then tap the disc to check privately."
+              ? oneBuzz
+                ? "Then flip the disc for everyone."
+                : "Then tap the disc to check privately."
               : "The song clock is paused."}
           </p>
         </div>
@@ -522,14 +987,45 @@ export function Buzzer({ room, pending, send }: Props) {
   const vote = c.phase === "vote",
     tie = c.phase === "tie",
     confirm = c.phase === "confirm";
-  const canAct = vote ? c.canVote : tie ? room.host : c.own;
+  const canAct = vote ? c.canVote : tie ? room.host : c.canDecide;
   const question = confirm
     ? "Answer provided on time?"
-    : vote
+    : vote || (!tie && !c.own)
       ? "Was " + b.buzz + " correct?"
       : tie
         ? "Host breaks the tie"
         : "Did you get it right?";
+  let guidance: string;
+  if (vote) {
+    const waiting = c.waiting?.length
+      ? " · Waiting for " + c.waiting.join(", ")
+      : "";
+    guidance = c.voted + " of " + c.total + " other teams voted" + waiting;
+  } else if (tie) {
+    guidance = c.yes + " correct · " + c.yes + " incorrect";
+  } else if (confirm) {
+    if (!canAct) guidance = "Waiting for a playing phone to confirm.";
+    else if (oneBuzz)
+      guidance = "Both choices reveal the song. No ends it without a point.";
+    else
+      guidance = shared
+        ? "Yes opens your private check. No resumes the song."
+        : "First tap counts. Yes lets " + b.buzz + " check privately.";
+  } else if (!canAct) {
+    guidance = b.released
+      ? "Waiting for the verdict."
+      : "The answer stays hidden until a claim.";
+  } else if (shared) {
+    guidance = oneBuzz
+      ? "Tap Correct to choose a team. Incorrect ends the song."
+      : "Correct lets you choose who scores.";
+  } else if (trust) {
+    guidance = "First tap counts. Correct gives " + b.buzz + " one point.";
+  } else {
+    guidance = oneBuzz
+      ? "Tap Correct for a team vote."
+      : "Tap Correct to share the song for a vote.";
+  }
   return (
     <div className="votes" aria-live="polite">
       <h3>
@@ -539,51 +1035,25 @@ export function Buzzer({ room, pending, send }: Props) {
             ? "Host decides"
             : vote
               ? "Teams are voting"
-              : confirm
-                ? "Waiting for " + b.buzz
-                : b.buzz + " is checking"}
+              : shared
+                ? "Waiting for the shared phone"
+                : confirm
+                  ? "Waiting for " + b.buzz
+                  : b.buzz + " is checking"}
       </h3>
-      <p>
-        {vote
-          ? c.voted +
-            " of " +
-            c.total +
-            " other teams voted" +
-            (c.waiting?.length ? " · Waiting for " + c.waiting.join(", ") : "")
-          : tie
-            ? c.yes + " correct · " + c.yes + " incorrect"
-            : confirm
-              ? canAct
-                ? "Yes opens your private check. No ends your attempt."
-                : "Reopen the same browser on the buzzing phone to confirm."
-              : canAct
-                ? shared
-                  ? "Correct lets you choose who scores."
-                  : trust
-                    ? "Correct awards your team one point."
-                    : "Tap Correct to share the song for a vote."
-                : "The answer stays hidden until a claim."}
-      </p>
+      <p>{guidance}</p>
       {canAct && (
-        <div className="playRow">
-          {[false, true].map((ok) => (
-            <button
-              key={String(ok)}
-              disabled={pending}
-              className={ok ? "go" : "light"}
-              onClick={() =>
-                confirm
-                  ? send("timely", { onTime: ok })
-                  : send(tie ? "tie" : vote ? "vote" : "verdict", {
-                      correct: ok,
-                    })
-              }
-            >
-              {ok ? <Check /> : <X />}
-              {confirm ? (ok ? "Yes" : "No") : ok ? "Correct" : "Incorrect"}
-            </button>
-          ))}
-        </div>
+        <DecisionButtons
+          key={[room.round, b.attempt, c.phase].join("/")}
+          confirm={confirm}
+          delay={c.verdictDelayMs}
+          pending={pending}
+          decide={(ok) =>
+            confirm
+              ? send("timely", { onTime: ok })
+              : send(tie ? "tie" : vote ? "vote" : "verdict", { correct: ok })
+          }
+        />
       )}
     </div>
   );
@@ -606,9 +1076,9 @@ export function PaperScore({ room, send, pending }: Props) {
         disabled={pending || year.length !== 4}
         onClick={() => send("end-turn", { year: +year, won: true })}
       >
-        {room.board!.gap ? "Score placement" : "Won"}
+        {room.board!.gap || room.board!.joker ? "Score placement" : "Won"}
       </button>
-      {!room.board!.gap && (
+      {!room.board!.gap && !room.board!.joker && (
         <button
           className="light"
           disabled={pending}

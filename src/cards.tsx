@@ -1,9 +1,13 @@
+import { modes } from "./modes";
+import { PartyPlayer } from "./party";
+import { TableTools, LongRow } from "./tools";
 import { useEffect, useState, useRef } from "react";
 import {
   Camera,
   Check,
   ChevronDown,
   ChevronRight,
+  Coins,
   Dices,
   ImagePlus,
   Link2,
@@ -24,6 +28,7 @@ import {
   api,
   message,
   initialRules,
+  oneBuzzPerSong,
   type Room,
   type Track,
   type Choices,
@@ -35,6 +40,9 @@ import {
   useTurn,
   TurnFace,
   Placement,
+  PlacementResult,
+  ChallengePanel,
+  SongCheck,
   Guess,
   Buzzer,
   Transport,
@@ -251,47 +259,73 @@ export function Cards({
   const props = { room, send, pending };
   const buzz = rules.style === "buzz",
     timeline = rules.style === "timeline";
-  const modeName = buzz ? "Buzzer" : timeline ? "Timeline" : "Classic";
+  const session = board.session;
+  const modeName = modes[rules.style][0];
   const done = !!board.result;
   const replacing = board.result === "redraw";
   const handoff =
     done && !replacing && rules.pass && !board.winner && !board.handoff;
   const scanDj = room.round && !done ? board.nextDj : board.dj;
-  const protectedPlay =
-    rules.reveal !== "private" || rules.guard || buzz || timeline;
+  const linksAllowed =
+    rules.style === "classic" &&
+    rules.reveal === "private" &&
+    !rules.guard &&
+    !rules.completeOnly;
   const busy = room.busy || waiting;
-  const shared = buzz && !!rules.shared;
+  const shared = (buzz || !!session) && !!rules.shared;
   const missing = board.missingStarters?.length || 0;
-  const enough = (board.readyCards ?? 0) > board.scores.length;
+  const enough =
+    (board.readyCards ?? 0) > (rules.coop ? 1 : board.scores.length);
   const waitingForTeams = buzz && !shared && (board.joined?.length ?? 0) < 2;
   const canScan = (room.host || !!room.guestScans) && board.canDeal;
   const turn = done ? room.nextTeam : (room.team ?? room.nextTeam);
-  const team = shared
-    ? "Table"
-    : buzz
-      ? board.buzz || board.mine || (board.watching ? "Watching" : "Join")
-      : turn;
+  const turnTokens = board.scores.find((s) => s.team === turn)?.tokens;
+  const checkingSong = board.songCheck === "pending";
+  const team = session
+    ? rules.style === "stack" || rules.rotateWord
+      ? session.current
+      : shared
+        ? "Table"
+        : board.mine || "Join"
+    : shared
+      ? "Table"
+      : buzz
+        ? board.buzz || board.mine || (board.watching ? "Watching" : "Join")
+        : turn;
   const number = room.game?.teams.indexOf(team || "") ?? -1;
   const shortName =
     team && team.length > 8 && number >= 0
       ? "#" + (number + 1) + " " + team
       : team;
-  const teamTitle = shared
-    ? "One phone"
-    : buzz
-      ? board.buzz
-        ? "Buzzed first"
-        : "Your team"
-      : done
-        ? "Up next"
-        : turn === board.mine
-          ? "Your turn"
-          : "Current turn";
+  const teamTitle = session
+    ? rules.rotateWord
+      ? "Final word"
+      : rules.style === "stack"
+        ? "On turn"
+        : shared
+          ? "One phone"
+          : "Your team"
+    : shared
+      ? "One phone"
+      : buzz
+        ? board.buzz
+          ? "Buzzed first"
+          : "Your team"
+        : done
+          ? "Up next"
+          : turn === board.mine
+            ? "Your turn"
+            : "Current turn";
   const active = !!room.round && !busy && !replacing && !handoff;
   const autoTeam = board.needsTeam && !modal && !dialogOpen && !busy;
   const layout = room.layout === "sleeve" ? "style-b" : "style-a";
   const withGaps =
-    active && timeline && !rules.paper && board.canAnswer && !board.gap;
+    active &&
+    timeline &&
+    !rules.paper &&
+    board.canAnswer &&
+    !board.gap &&
+    !board.joker;
   const unlocked = canScan && room.zone && !busy;
   const mine = board.mine;
   const menu = (action: () => void) => () => {
@@ -309,6 +343,8 @@ export function Cards({
         "redraw",
         "team",
         "tools",
+        "long-row",
+        "table-tools",
         "scores",
         "exit",
         "rematch",
@@ -326,7 +362,7 @@ export function Cards({
     setError("");
     setChoices(undefined);
     setModal((m) => (m === "scan" || m === "link" ? "" : m));
-  }, [room.round, canScan, room.zone]);
+  }, [room.round, canScan, room.zone, linksAllowed]);
   async function scan(code: string) {
     setLast(code);
     setModal("");
@@ -369,6 +405,21 @@ export function Cards({
 
   const tools = (
     <>
+      {board.tools &&
+        !board.watching &&
+        (room.host ||
+          board.tools.replay ||
+          board.tools.canWager ||
+          rules.trade) && (
+          <button className="soft" onClick={() => setModal("table-tools")}>
+            Table tools{board.tools.uncertain ? " · Check pile" : ""}
+          </button>
+        )}
+      {timeline && (
+        <button className="soft" onClick={() => setModal("long-row")}>
+          Full timeline
+        </button>
+      )}
       {room.host && (
         <>
           <button className="soft menuExtra" onClick={() => setModal("game")}>
@@ -395,7 +446,7 @@ export function Cards({
             </button>
           )}
           {last &&
-            !protectedPlay &&
+            linksAllowed &&
             canScan &&
             room.round &&
             room.round === ownRound &&
@@ -407,7 +458,10 @@ export function Cards({
           {active &&
             !done &&
             rules.guard &&
+            !session &&
+            !rules.tokens &&
             !board.buzz &&
+            !board.challenge &&
             !board.attempt &&
             !board.released && (
               <button
@@ -422,6 +476,8 @@ export function Cards({
             !done &&
             timeline &&
             rules.paper &&
+            !rules.challenges &&
+            !board.joker &&
             !board.gap &&
             !board.released && (
               <button
@@ -448,6 +504,7 @@ export function Cards({
           {active &&
             !done &&
             !timeline &&
+            !session &&
             !buzz &&
             !(rules.guard && board.released) && (
               <button className="soft" onClick={turnAction("end-turn")}>
@@ -489,66 +546,96 @@ export function Cards({
             : online
               ? ""
               : "Waiting for Roon. "}
-        {buzz
-          ? shared
-            ? " Tap first, answer out loud, then check privately. Choose the scoring team after Correct. Track misses at the table."
-            : rules.voting === false
-              ? " The buzzing player checks the answer. Correct scores immediately."
-              : " Say the answer aloud, then tap the disc. Other teams vote on correct claims. The host breaks ties."
-          : timeline
-            ? " Choose a gap, then the active team or host flips to score. Equal years fit either side. Only the gap earns a point."
-            : " Finish your guess before tapping the disc."}{" "}
-        Extra time and redraws cost one physical token each.
+        {session ? (
+          modes[rules.style][4]
+        ) : buzz ? (
+          <>
+            {oneBuzzPerSong(rules)
+              ? " One buzz per song. Flip to reveal for everyone. Incorrect ends the song."
+              : " Check privately. Incorrect lets the other players keep listening."}
+            {shared
+              ? " After Correct, pick the scoring team."
+              : rules.voting === false
+                ? " Any player or the host can mark the answer. First tap counts."
+                : " Other teams vote on correct claims. The host breaks ties."}
+          </>
+        ) : timeline ? (
+          <>
+            {rules.challenges
+              ? " Placing gives rivals ten seconds to reserve a gap. Flip when time is up. Ties go to the original team."
+              : " Choose a gap, then the active team or host flips. Equal years fit either side."}
+            {rules.tokens
+              ? " A correct placement earns a card. Name the artist and title for one token, up to five. Challenges and redraws cost one. " +
+                (rules.trade
+                  ? "Trade three for a fresh card."
+                  : "A Joker places the song correctly for three.")
+              : " Challenges and redraws cost one physical token."}{" "}
+            Extra time is free if the table agrees.
+          </>
+        ) : (
+          " Finish your guess before tapping the disc."
+        )}{" "}
+        {!timeline &&
+          !session &&
+          "Extra time and redraws cost one physical token each."}
       </p>
     </>
   );
-  const deal = unlocked ? (
-    <div className="playRow deal">
-      <button
-        className="go"
-        aria-label={
-          handoff
-            ? (board.dj || room.nextTeam) + " · Scan a card"
-            : replacing
-              ? "Scan replacement"
-              : room.played
-                ? "Scan next card"
-                : "Scan a card"
-        }
-        onClick={() => setModal("scan")}
-      >
-        <Camera />
-        {handoff
-          ? "Scan a card"
-          : replacing
-            ? "Scan again"
-            : room.played
-              ? "Scan next"
-              : "Scan a card"}
+  const deal =
+    unlocked && rules.style === "selectors" ? (
+      <button className="go" onClick={() => scan("")}>
+        Draw secret song
       </button>
-      {board.readyCards === 0 && room.host && !room.onDevice ? (
-        <a className="light packLink" href="/?admin=1&panel=matches&packs=1">
-          Choose packs
-        </a>
-      ) : (
+    ) : unlocked ? (
+      <div className="playRow deal">
         <button
-          className="light"
-          disabled={!board.readyCards}
-          onClick={() => scan("")}
+          className="go"
+          aria-label={
+            handoff
+              ? (board.dj || room.nextTeam) + " · Scan a card"
+              : replacing
+                ? "Scan replacement"
+                : room.played
+                  ? "Scan next card"
+                  : "Scan a card"
+          }
+          onClick={() => setModal("scan")}
         >
-          <Dices />
-          Random card
+          <Camera />
+          {handoff
+            ? "Scan a card"
+            : replacing
+              ? "Scan again"
+              : room.played
+                ? "Scan next"
+                : "Scan a card"}
         </button>
-      )}
-    </div>
-  ) : null;
-  const outcome = board.awarded
-    ? board.awarded + (buzz ? " earns 1 point" : " won the card")
-    : board.result === "void"
-      ? "Song voided · No point"
-      : board.result === "missed"
-        ? "No point this turn"
-        : "Turn complete";
+        {board.readyCards === 0 && room.host && !room.onDevice ? (
+          <a className="light packLink" href="/?admin=1&panel=matches&packs=1">
+            Choose songs
+          </a>
+        ) : (
+          <button
+            className="light"
+            disabled={!board.readyCards}
+            onClick={() => scan("")}
+          >
+            <Dices />
+            Random card
+          </button>
+        )}
+      </div>
+    ) : null;
+  const outcome =
+    board.result === "stolen"
+      ? board.awarded + " stole the card"
+      : board.awarded
+        ? board.awarded + (buzz ? " earns 1 point" : " won the card")
+        : board.result === "void"
+          ? "Song voided · No point"
+          : board.result === "missed"
+            ? "No point this turn"
+            : "Turn complete";
   const scored = board.answer?.year;
   return (
     <>
@@ -557,7 +644,10 @@ export function Cards({
           className={
             "phone " +
             layout +
-            (withGaps ? " hasGaps" : "") +
+            (withGaps || (board.challenge && !done && !board.released)
+              ? " hasGaps"
+              : "") +
+            (board.challenge ? " challenged" : "") +
             (buzz ? " buzz" : "") +
             (done ? " settled" : "")
           }
@@ -642,7 +732,7 @@ export function Cards({
                     </span>
                   )}
                 </button>
-              ) : timeline || buzz ? (
+              ) : timeline || buzz || session ? (
                 <button
                   aria-label="Show scores"
                   className="miniScore"
@@ -650,10 +740,20 @@ export function Cards({
                 >
                   <Trophy />
                   <span>
-                    {board.scores.length > 4
-                      ? board.scores.length + " teams"
-                      : board.scores.map((s) => s.count).join(" – ")}
+                    {rules.coop
+                      ? "Together · " + (board.scores[0]?.count ?? 1) + "/10"
+                      : board.scores.length > 4
+                        ? board.scores.length + " teams"
+                        : board.scores.map((s) => s.count).join(" – ")}
                   </span>
+                  {turnTokens != null && (
+                    <span
+                      className="tokenBalance"
+                      aria-label={turn + " has " + turnTokens + " tokens"}
+                    >
+                      <Coins /> {turnTokens}/5
+                    </span>
+                  )}
                   <ChevronRight />
                 </button>
               ) : room.onDevice && endDevice ? (
@@ -662,292 +762,418 @@ export function Cards({
                 </button>
               ) : null}
             </div>
-            {active ? (
-              <TurnFace {...props} key={room.round} />
-            ) : (
-              <div className="cover">
-                <div className="coverDisc">
-                  <div className="vinylDisc">
-                    <div className="groove" />
-                    <div className="band" />
-                    <div className="vinylLabel">
-                      <Mark />
-                    </div>
-                  </div>
-                </div>
-                <h2>
-                  {busy
-                    ? "Finding the song…"
-                    : handoff
-                      ? board.dj || room.nextTeam
-                      : !room.zone
-                        ? room.host
-                          ? "Choose a zone"
-                          : "Almost ready"
-                        : missing
-                          ? "Set starting years"
-                          : waitingForTeams
-                            ? "Waiting for teams"
-                            : replacing
-                              ? "Fresh card"
-                              : canScan
-                                ? "Ready to spin?"
-                                : "Listen and guess"}
-                </h2>
-                <p>
-                  {busy
-                    ? "Looking for a match in Roon."
-                    : handoff
-                      ? "Pass the phone to " + (board.dj || room.nextTeam)
-                      : !room.zone
-                        ? "Waiting for a speaker."
-                        : missing
-                          ? missing +
-                            " " +
-                            (missing === 1 ? "team needs" : "teams need") +
-                            " a starter. " +
-                            (room.host
-                              ? "Deal cards or enter printed years."
-                              : "Waiting for the host.")
-                          : waitingForTeams
-                            ? (board.joined?.length
-                                ? board.joined.join(", ") + " ready. "
-                                : "") + "Join two teams on separate phones."
-                            : replacing
-                              ? "Same turn. Fresh listening time."
-                              : !room.guestScans && !room.host
-                                ? "Guest scans are paused. The host can scan cards."
-                                : !canScan
-                                  ? "Waiting for the next scan."
-                                  : shared
-                                    ? "Use this phone to scan and buzz."
-                                    : buzz
-                                      ? (board.joined || []).join(", ") +
-                                        " ready."
-                                      : "Scan a card or draw from the library."}
-                </p>
-              </div>
-            )}
-            {active && !done && (
+            {board.tools &&
+              (board.tools.pile ||
+                board.tools.lives != null ||
+                board.tools.wager ||
+                board.tools.pendingTrade ||
+                board.tools.uncertain ||
+                board.tools.opening ||
+                board.tools.traded) && (
+                <button
+                  className="tableBanner"
+                  onClick={() => setModal("table-tools")}
+                >
+                  {[
+                    board.tools.pile && "Pile · " + board.tools.pile,
+                    board.tools.lives != null && board.tools.lives + " lives",
+                    board.tools.wager && "5s bet",
+                    board.tools.pendingTrade &&
+                      "Trade · " + board.tools.pendingTrade,
+                    board.tools.uncertain && "Confirm pile",
+                    board.tools.opening &&
+                      (board.tools.opening.first
+                        ? "Starts · " + board.tools.opening.first
+                        : "Draw for " + board.tools.opening.waiting[0]),
+                    board.tools.traded &&
+                      board.tools.traded.team +
+                        " traded for " +
+                        board.tools.traded.title,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </button>
+              )}
+            {session ? (
               <>
-                <Transport {...props} redraw={() => setModal("redraw")} />
-                {room.timer?.issue && <ErrorNote text={room.timer.issue} />}
-                {board.redraws ? (
-                  <small className="redraws">
-                    {board.redraws} {board.redraws === 1 ? "redraw" : "redraws"}{" "}
-                    this turn
-                  </small>
-                ) : null}
-                {timeline && <Placement {...props} key={room.round} />}
-                {board.gap && !board.canAnswer && (
-                  <div className="pickSummary">
-                    <LockKeyhole />
-                    Placed <strong>{gapLabel(board.gap)}</strong>
+                <PartyPlayer
+                  key={room.round || "ready"}
+                  {...props}
+                  deal={deal}
+                  rematch={() => setModal("rematch")}
+                />
+                {error && <p className="warning">{error}</p>}
+              </>
+            ) : (
+              <>
+                {active ? (
+                  <TurnFace {...props} key={room.round} />
+                ) : (
+                  <div className="cover">
+                    <div className="coverDisc">
+                      <div className="vinylDisc">
+                        <div className="groove" />
+                        <div className="band" />
+                        <div className="vinylLabel">
+                          <Mark />
+                        </div>
+                      </div>
+                    </div>
+                    <h2>
+                      {busy
+                        ? "Finding the song…"
+                        : handoff
+                          ? board.dj || room.nextTeam
+                          : !room.zone
+                            ? room.host
+                              ? "Choose a zone"
+                              : "Almost ready"
+                            : missing
+                              ? "Set starting years"
+                              : waitingForTeams
+                                ? "Waiting for teams"
+                                : replacing
+                                  ? "Fresh card"
+                                  : canScan
+                                    ? "Ready to spin?"
+                                    : "Listen and guess"}
+                    </h2>
+                    <p>
+                      {busy
+                        ? "Looking for a match in Roon."
+                        : handoff
+                          ? "Pass the phone to " + (board.dj || room.nextTeam)
+                          : !room.zone
+                            ? "Waiting for a speaker."
+                            : missing
+                              ? missing +
+                                " " +
+                                (missing === 1 ? "team needs" : "teams need") +
+                                " a starter. " +
+                                (room.host
+                                  ? "Deal cards or enter printed years."
+                                  : "Waiting for the host.")
+                              : waitingForTeams
+                                ? (board.joined?.length
+                                    ? board.joined.join(", ") + " ready. "
+                                    : "") + "Join two teams on separate phones."
+                                : replacing
+                                  ? "Same turn. Fresh listening time."
+                                  : !room.guestScans && !room.host
+                                    ? "Guest scans are paused. The host can scan cards."
+                                    : !canScan
+                                      ? "Waiting for the next scan."
+                                      : shared
+                                        ? "Use this phone to scan and buzz."
+                                        : buzz
+                                          ? (board.joined || []).join(", ") +
+                                            " ready."
+                                          : "Scan a card or draw from the library."}
+                    </p>
                   </div>
                 )}
-                {ready?.playing &&
-                  !board.tapped &&
-                  !board.guess &&
-                  !board.peek && (
-                    <div className="quiet">
-                      Your first tap locks your answer.
-                    </div>
-                  )}
-              </>
-            )}
-            {active && done && (
-              <div className="resultBox" role="status">
-                <h3>{board.winner ? board.winner + " wins!" : outcome}</h3>
-                {board.gap && scored && !board.peek && (
-                  <p>
-                    {gapLabel(board.gap)} · {scored}
-                    {scored === board.gap.before || scored === board.gap.after
-                      ? " counts on either side"
-                      : board.awarded
-                        ? " fits"
-                        : " falls outside the gap"}
-                  </p>
+                {active && !done && (
+                  <>
+                    {!board.challenge && !board.songCheck && (
+                      <Transport {...props} redraw={() => setModal("redraw")} />
+                    )}
+                    {(board.challenge || board.songCheck) &&
+                      room.timer?.issue &&
+                      room.host &&
+                      room.state === "playing" && (
+                        <button
+                          className="soft"
+                          onClick={() => send("control", { action: "pause" })}
+                        >
+                          Retry pause
+                        </button>
+                      )}
+                    {room.timer?.issue && <ErrorNote text={room.timer.issue} />}
+                    {board.redraws ? (
+                      <small className="redraws">
+                        {board.redraws}{" "}
+                        {board.redraws === 1 ? "redraw" : "redraws"} this turn
+                      </small>
+                    ) : null}
+                    {timeline && !board.challenge && (
+                      <Placement {...props} key={room.round} />
+                    )}
+                    {board.challenge &&
+                      (!board.released ||
+                        board.challenge.phase === "award") && (
+                        <ChallengePanel {...props} key={room.round} />
+                      )}
+                    {board.gap &&
+                      !board.canAnswer &&
+                      !board.challenge &&
+                      !checkingSong && (
+                        <div className="pickSummary">
+                          <LockKeyhole />
+                          Placed <strong>{gapLabel(board.gap)}</strong>
+                        </div>
+                      )}
+                    {ready?.playing &&
+                      !board.tapped &&
+                      !board.guess &&
+                      !board.peek && (
+                        <div className="quiet">
+                          Your first tap locks your answer.
+                        </div>
+                      )}
+                  </>
                 )}
-              </div>
-            )}
-            {(error || choices) && canScan && modal !== "link" && (
-              <div className="warning">
-                {error ? (
-                  <ErrorNote text={error} />
-                ) : (
-                  <p>This card needs a song.</p>
+                {active && done && (
+                  <div className="resultBox" role="status">
+                    <h3>
+                      {rules.coop && !board.tools?.lives
+                        ? "Out of lives"
+                        : board.winner
+                          ? board.winner + " wins!"
+                          : outcome}
+                    </h3>
+                    <PlacementResult room={room} />
+                    {board.songCheck && (
+                      <p className="tokenOutcome">
+                        <Coins /> {room.team} ·{" "}
+                        {board.songCheck === "earned"
+                          ? "+1 token"
+                          : board.songCheck === "full"
+                            ? "Correct · Already at 5 tokens"
+                            : "No token earned"}
+                      </p>
+                    )}
+                  </div>
                 )}
-                <button
-                  className="soft"
-                  disabled={!!busy}
-                  onClick={() => scan(last)}
-                >
-                  <RotateCcw />
-                  Retry
-                </button>
-                {last && !protectedPlay && (room.host || choices) && (
-                  <button className="soft" onClick={() => setModal("link")}>
-                    Link manually
-                  </button>
+                {(error || choices) && canScan && modal !== "link" && (
+                  <div className="warning">
+                    {error ? (
+                      <ErrorNote text={error} />
+                    ) : (
+                      <p>This card needs a song.</p>
+                    )}
+                    <button
+                      className="soft"
+                      disabled={!!busy}
+                      onClick={() => scan(last)}
+                    >
+                      <RotateCcw />
+                      Retry
+                    </button>
+                    {last && linksAllowed && (room.host || choices) && (
+                      <button className="soft" onClick={() => setModal("link")}>
+                        Link manually
+                      </button>
+                    )}
+                  </div>
                 )}
-              </div>
-            )}
-            <div className="lower">
-              {active &&
-                !done &&
-                (buzz ? (
-                  <Buzzer {...props} />
-                ) : board.released && timeline ? (
-                  room.host ? (
-                    <PaperScore {...props} key={room.round} />
-                  ) : (
-                    <div className="quiet">Waiting for the host to score.</div>
-                  )
-                ) : (
-                  <Guess {...props} key={room.round} />
-                ))}
-              {active &&
-                !done &&
-                rules.guard &&
-                !buzz &&
-                !timeline &&
-                board.released &&
-                room.host && (
-                  <button
-                    className="go wide"
-                    disabled={pending}
-                    onClick={turnAction("end-turn")}
-                  >
-                    End turn
-                  </button>
-                )}
-              {active &&
-                !done &&
-                buzz &&
-                !board.buzz &&
-                room.host &&
-                room.timer?.remainingMs === 0 &&
-                !!room.timer?.seconds && (
-                  <button
-                    className="light wide"
-                    onClick={turnAction("release")}
-                  >
-                    End &amp; reveal
-                  </button>
-                )}
-              {board.handoff === "ready" && (
-                <button
-                  className="go wide"
-                  disabled={pending}
-                  onClick={turnAction("handoff")}
-                >
-                  Pass to {board.dj || room.nextTeam}
-                </button>
-              )}
-              {room.host && board.contest && !board.contest.own && (
-                <button
-                  className="textBtn recoverSong"
-                  onClick={() => setModal("void")}
-                >
-                  Missing a phone? Void song
-                </button>
-              )}
-              {room.host && board.canCorrect && !handoff && (
-                <button
-                  className="textBtn correctYear"
-                  onClick={() => {
-                    setYear(String(scored ?? ""));
-                    setModal("year");
-                  }}
-                >
-                  Correct printed year
-                </button>
-              )}
-              {board.winner && room.host && (
-                <div className="playRow">
-                  <button className="go" onClick={() => setModal("rematch")}>
-                    Play again
-                  </button>
-                  <button className="light" onClick={() => setModal("game")}>
-                    Change rules
-                  </button>
-                </div>
-              )}
-              {!room.zone && room.host && (
-                <button className="go wide" onClick={settings}>
-                  Choose a zone
-                </button>
-              )}
-              {done && waitingForTeams && !board.winner && (
-                <p className="readyNote" role="status">
-                  Join two teams to start the next song.
-                </p>
-              )}
-              {(!active || done) &&
-                !board.winner &&
-                room.host &&
-                !!room.zone &&
-                !busy &&
-                (missing > 0 ? (
-                  <div className="starterSetup">
+                <div className="lower">
+                  {active &&
+                    !done &&
+                    (!board.challenge ||
+                      (board.released && board.challenge.phase !== "award")) &&
+                    (buzz ? (
+                      <Buzzer {...props} />
+                    ) : checkingSong ? (
+                      <SongCheck {...props} />
+                    ) : board.released && timeline ? (
+                      room.host ? (
+                        <PaperScore {...props} key={room.round} />
+                      ) : (
+                        <div className="quiet">
+                          Waiting for the host to score.
+                        </div>
+                      )
+                    ) : (
+                      <Guess {...props} key={room.round} />
+                    ))}
+                  {active &&
+                    !done &&
+                    rules.guard &&
+                    !buzz &&
+                    !timeline &&
+                    board.released &&
+                    room.host && (
+                      <button
+                        className="go wide"
+                        disabled={pending}
+                        onClick={turnAction("end-turn")}
+                      >
+                        End turn
+                      </button>
+                    )}
+                  {active &&
+                    !done &&
+                    buzz &&
+                    !board.buzz &&
+                    room.host &&
+                    room.timer?.remainingMs === 0 &&
+                    !!room.timer?.seconds && (
+                      <button
+                        className="light wide"
+                        onClick={turnAction("release")}
+                      >
+                        End &amp; reveal
+                      </button>
+                    )}
+                  {board.handoff === "ready" && (
                     <button
                       className="go wide"
-                      disabled={!enough || pending}
-                      onClick={turnAction("deal-starters")}
+                      disabled={pending}
+                      onClick={turnAction("handoff")}
                     >
-                      Deal random starters
+                      Pass to {board.dj || room.nextTeam}
                     </button>
-                    {!enough && (
-                      <small>
-                        Need {board.scores.length + 1} dated matches to deal and
-                        play.{" "}
-                        {!room.onDevice && (
-                          <a href="/?admin=1&panel=matches&packs=1">
-                            Choose packs
-                          </a>
-                        )}
-                      </small>
-                    )}
+                  )}
+                  {room.host && board.contest && !board.contest.own && (
+                    <button
+                      className="textBtn recoverSong"
+                      onClick={() => setModal("void")}
+                    >
+                      Missing a phone? Void song
+                    </button>
+                  )}
+                  {room.host && board.canCorrect && !handoff && (
+                    <button
+                      className="textBtn correctYear"
+                      onClick={() => {
+                        setYear(String(scored ?? ""));
+                        setModal("year");
+                      }}
+                    >
+                      Correct printed year
+                    </button>
+                  )}
+                  {board.winner && room.host && (
                     <div className="playRow">
                       <button
-                        className="light"
-                        onClick={() => setModal("years")}
+                        className="go"
+                        onClick={() => setModal("rematch")}
                       >
-                        Enter years
+                        Play again
                       </button>
                       <button
                         className="light"
-                        onClick={() => setModal("paper")}
+                        onClick={() => setModal("game")}
                       >
-                        Play on paper
+                        Change rules
                       </button>
                     </div>
-                  </div>
-                ) : (
-                  waitingForTeams && (
-                    <button className="go wide" onClick={invite}>
-                      Invite guests
+                  )}
+                  {!room.zone && room.host && (
+                    <button className="go wide" onClick={settings}>
+                      Choose a zone
                     </button>
-                  )
+                  )}
+                  {done && waitingForTeams && !board.winner && (
+                    <p className="readyNote" role="status">
+                      Join two teams to start the next song.
+                    </p>
+                  )}
+                  {(!active || done) &&
+                    !board.winner &&
+                    room.host &&
+                    !!room.zone &&
+                    !busy &&
+                    (missing > 0 ? (
+                      <div className="starterSetup">
+                        <button
+                          className="go wide"
+                          disabled={!enough || pending}
+                          onClick={turnAction("deal-starters")}
+                        >
+                          Deal random starters
+                        </button>
+                        {!enough && (
+                          <small>
+                            Need {rules.coop ? 2 : board.scores.length + 1}{" "}
+                            dated matches to deal and play.{" "}
+                            {!room.onDevice && (
+                              <a href="/?admin=1&panel=matches&packs=1">
+                                Choose songs
+                              </a>
+                            )}
+                          </small>
+                        )}
+                        <div className="playRow">
+                          <button
+                            className="light"
+                            onClick={() => setModal("years")}
+                          >
+                            Enter years
+                          </button>
+                          {!rules.coop && !rules.piles && (
+                            <button
+                              className="light"
+                              onClick={() => setModal("paper")}
+                            >
+                              Play on paper
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ) : (
+                      waitingForTeams && (
+                        <button className="go wide" onClick={invite}>
+                          Invite guests
+                        </button>
+                      )
+                    ))}
+                  {unlocked && board.readyCards === 0 && (
+                    <p className="readyNote" role="status">
+                      {rules.completeOnly
+                        ? "No complete cards to draw."
+                        : timeline
+                          ? "No matches with years yet."
+                          : "No matched songs yet."}{" "}
+                      {room.host && !room.onDevice
+                        ? rules.completeOnly
+                          ? "Check recordings and years in Card library."
+                          : "Scan or choose packs and playlists."
+                        : "Scan or ask the host."}
+                    </p>
+                  )}
+                  {unlocked && !!board.readyCards && !active && (
+                    <small className="readyNote">
+                      {board.readyCards} {rules.completeOnly && "complete "}
+                      {board.readyCards === 1 ? "card" : "cards"} ready to draw
+                    </small>
+                  )}
+                  {deal}
+                </div>
+              </>
+            )}
+            {((board.answer && board.released) ||
+              (board.tapped && !rules.guard && rules.style === "classic")) &&
+              !board.watching && (
+                <button
+                  className="tableBanner"
+                  disabled={board.tools?.liked || pending}
+                  onClick={() => send("table-tool", { op: "heart" })}
+                >
+                  {board.tools?.liked
+                    ? "♥ Saved for the afterparty"
+                    : "♡ Save for afterparty"}
+                </button>
+              )}
+            {board.tools?.receipt && (
+              <details className="receipt">
+                <summary>Token receipt</summary>
+                {board.tools.receipt.map((v) => (
+                  <p key={v.team}>
+                    <strong>
+                      {v.team} {v.open}
+                    </strong>{" "}
+                    {v.lines
+                      .map(
+                        (x) =>
+                          x.reason + " " + (x.amount > 0 ? "+" : "") + x.amount,
+                      )
+                      .join(" · ")}{" "}
+                    {v.close != null && " → " + v.close}
+                  </p>
                 ))}
-              {unlocked && board.readyCards === 0 && (
-                <p className="readyNote" role="status">
-                  {timeline
-                    ? "No matches with years yet."
-                    : "No matched songs yet."}{" "}
-                  {room.host && !room.onDevice
-                    ? "Scan or set up packs."
-                    : "Scan or ask the host."}
-                </p>
-              )}
-              {unlocked && !!board.readyCards && !active && (
-                <small className="readyNote">
-                  {board.readyCards} {board.readyCards === 1 ? "card" : "cards"}{" "}
-                  ready to draw
-                </small>
-              )}
-              {deal}
-            </div>
+              </details>
+            )}
           </div>
         </article>
         <aside className="deskControls">
@@ -956,6 +1182,24 @@ export function Cards({
           {!handoff && <Scores room={room} notify={notify} />}
         </aside>
       </div>
+      {modal === "table-tools" && (
+        <Modal
+          heading="Table tools"
+          close={() => setModal("")}
+          focusInput={false}
+        >
+          <TableTools {...props} Scanner={Scanner} />
+        </Modal>
+      )}
+      {modal === "long-row" && (
+        <Modal
+          heading="Full timeline"
+          close={() => setModal("")}
+          focusInput={false}
+        >
+          <LongRow {...props} close={() => setModal("")} />
+        </Modal>
+      )}
       {modal === "tools" && (
         <Modal
           heading="Game menu"
@@ -968,7 +1212,9 @@ export function Cards({
       {modal === "scores" && (
         <Modal heading="Scores" close={() => setModal("")} focusInput={false}>
           <Scores room={room} notify={notify} />
-          {!timeline && !buzz && <p>Classic · {room.game?.teams.join(", ")}</p>}
+          {!timeline && !buzz && !session && (
+            <p>Classic · {room.game?.teams.join(", ")}</p>
+          )}
         </Modal>
       )}
       {(modal === "team" || autoTeam) && (
@@ -1044,8 +1290,12 @@ export function Cards({
         >
           <div className="stack">
             <p>
-              Pay one physical token to stop this song and draw a replacement
-              for the same turn.
+              {rules.tokens
+                ? "Spend 1 token from " + room.team + "’s balance"
+                : "Pay one physical token"}{" "}
+              to stop this song and draw a replacement for the same turn.
+              {rules.tokens &&
+                " Tokens remaining after redraw · " + ((turnTokens ?? 1) - 1)}
             </p>
             <button
               className="primary"
@@ -1256,7 +1506,7 @@ export function Cards({
           </div>
         </Modal>
       )}
-      {canScan && modal === "link" && (
+      {linksAllowed && canScan && modal === "link" && (
         <Request
           demo={room.demo}
           close={() => setModal("")}

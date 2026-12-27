@@ -67,13 +67,24 @@ export function parseCode(raw, editions = {}) {
   };
 }
 
-async function download(fetcher, url, maxBytes, timeout) {
+export async function download(fetcher, url, maxBytes, timeout, headers) {
   const res = await fetcher(url, {
     signal: AbortSignal.timeout(timeout),
+    ...(headers ? { headers } : {}),
     redirect: "error",
   });
-  if (!res.ok || Number(res.headers.get("content-length")) > maxBytes)
-    throw Error("Provider unavailable");
+  if (!res.ok || Number(res.headers.get("content-length")) > maxBytes) {
+    const error = Error("Provider unavailable");
+    const retry = res.headers.get("retry-after");
+    if (retry && (res.status === 503 || res.status === 429)) {
+      const ms = /^\d+$/.test(retry)
+        ? Number(retry) * 1000
+        : Date.parse(retry) - Date.now();
+      if (Number.isFinite(ms) && ms > 0) error.retryMs = ms;
+    }
+    await res.body?.cancel?.().catch(() => {});
+    throw error;
+  }
   let bytes = 0;
   const chunks = [];
   for await (const chunk of res.body) {
@@ -175,7 +186,9 @@ export class CardLibrary {
     if (this.online) this.index().catch(() => {});
   }
   source(key) {
-    return this.performers[key] || this.cache[key];
+    return (
+      this.playlistTracks?.get(key) || this.performers[key] || this.cache[key]
+    );
   }
   async resolve(code) {
     const saved = this.overrides[code.key] || this.matches[code.key]?.match;
@@ -462,12 +475,43 @@ export function pickTrack(expected, tracks) {
 }
 export const searchTerms = ({ title, artist, artists, query }) =>
   plain(query || (artists?.[0] || artist) + " " + cleanTitle(title), 120);
+// Browse and Transport can use different separators and ordering for the
+// same collaboration. Compare the whole line before checking shorter credits.
+const collaborators = (s) =>
+  s
+    .split(/,\s+|\s+(?:feat(?:uring)?\.?|ft\.?|with|[•·–—|&/]|and)\s+/i)
+    .map(stripThe)
+    .sort()
+    .join("|");
 export function sameRecording(card, playing, imageKey) {
   if (!card || !playing || cleanTitle(card.title) !== cleanTitle(playing.title))
     return false;
   if (!playing.artist) return false;
+  if (
+    card.fromPlaylist &&
+    imageKey &&
+    card.imageKey &&
+    imageKey !== card.imageKey
+  )
+    return false;
   if (card.credits && lineup(card.credits) === lineup(playing.artist))
     return true;
+  if (card.fromPlaylist && card.credits) {
+    // playlistTrack already checked the exact saved entry at its offset.
+    // Browse mixes writers with performers in any order. For a shorter
+    // Transport line require the same artwork, title and whole credited names.
+    if (collaborators(card.credits) === collaborators(playing.artist))
+      return true;
+    if (
+      !imageKey ||
+      imageKey !== card.imageKey ||
+      words(card.title) !== words(playing.title)
+    )
+      return false;
+    const listed = credits(card.credits);
+    const heard = playing.artist.split(/\s+\/\s+/).flatMap(credits);
+    return heard.every((name) => name && listed.includes(name));
+  }
   // Only accept a shortened Browse credit with the same artwork.
   if (imageKey && imageKey === card.imageKey && card.credits) {
     // A manual link may play a different lead act from the printed answer.
@@ -484,14 +528,6 @@ export function sameRecording(card, playing, imageKey) {
         return true;
     }
   }
-  // Browse and Transport can use different separators and ordering for
-  // the same collaboration. Require the complete line, never a lone writer.
-  const collaborators = (s) =>
-    s
-      .split(/,\s+|\s+(?:feat(?:uring)?\.?|ft\.?|with|[•·–—|&/]|and)\s+/i)
-      .map(stripThe)
-      .sort()
-      .join("|");
   const heard = collaborators(playing.artist);
   if ([card.artist, card.credits].some((s) => s && collaborators(s) === heard))
     return true;

@@ -81,6 +81,108 @@ test("a mapped recording with a distinct lead act starts the clock and pauses wi
   );
 });
 
+test("the listening timer pauses a verified playlist song when Now Playing omits the writer", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
+  const entry = {
+    title: "Test recording",
+    artist: "Songwriter, Performer",
+    offset: 11,
+    artwork: "selected-cover",
+    year: 1971,
+  };
+  const f = fixture("/unused", "https://room.test", {
+    room: {
+      mode: "cards",
+      id: "home",
+      game: {
+        ...config,
+        duration: 15,
+        rules: {
+          style: "buzz",
+          guard: true,
+          target: 10,
+          shared: true,
+          reveal: "together",
+          completeOnly: true,
+        },
+      },
+    },
+    playlists: {
+      mode: "playlists",
+      version: 1,
+      enabled: ["list"],
+      lists: [{ id: "list", tracks: [entry] }],
+    },
+  });
+  t.after(() => {
+    f.home.clock?.close();
+    f.home.audition.clear();
+    f.server.close();
+  });
+  f.player.playlistTrack = async (expected) => {
+    assert.equal(expected.offset, 11);
+    return {
+      title: entry.title,
+      artist: entry.artist,
+      imageKey: entry.artwork,
+      key: "track",
+      session: f.player.session("playlist-play"),
+    };
+  };
+  const status = () => f.home.snapshot(guest);
+  const transport = (state, image_key = entry.artwork) => {
+    f.local.now_playing = {
+      three_line: { line1: entry.title, line2: "Performer" },
+      image_key,
+      queue_item_id: 726,
+      length: 269,
+    };
+    f.local.state = state;
+    f.player.emit("change");
+  };
+  await f.home.run(host, "draw", {});
+  transport("loading");
+  t.mock.timers.tick(1000);
+  assert(status().timer.starting);
+  transport("playing", "other-cover");
+  t.mock.timers.tick(2000);
+  assert(status().timer.starting);
+  transport("playing");
+  assert(status().active && status().timer.running);
+  for (const view of [
+    status(),
+    f.home.snapshot(host),
+    f.home.snapshot(guest, true),
+  ]) {
+    assert(
+      !/Test recording|Songwriter|Performer|selected-cover/.test(
+        JSON.stringify(view),
+      ),
+    );
+  }
+  t.mock.timers.tick(14999);
+  assert.equal(f.local.state, "playing");
+  assert.equal(status().timer.remainingMs, 1);
+  t.mock.timers.tick(1);
+  assert.equal(f.local.state, "paused");
+  assert.equal(status().timer.issue, "");
+  assert.deepEqual(
+    f.logs.filter((r) => r.action === "pause"),
+    [{ id: "home", action: "pause" }],
+  );
+  assert.equal(f.home.table.answer().artist, "Performer");
+  assert.equal(entry.artist, "Songwriter, Performer");
+  await new Promise(setImmediate);
+  await f.home.run(host, "buy-time", { round: status().round, purchases: 0 });
+  assert(status().timer.running);
+  f.local.now_playing.queue_item_id++;
+  f.player.emit("change");
+  t.mock.timers.tick(15000);
+  assert(!status().active);
+  assert.equal(f.local.state, "playing");
+  assert.equal(f.logs.filter((r) => r.action === "pause").length, 1);
+});
+
 async function setup(t, game = config) {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
   const data = { tracks: demoCards, room: { id: "lounge", mode: "cards" } };
@@ -449,4 +551,63 @@ test("A flip during an extra listen request holds the resumed track without anot
   assert(!status().timer.running);
   assert(!status().timer.pending);
   assert.equal(status().timer.purchases, 1);
+});
+
+test("after a lost Buzzer start the host can flip without a point, but only pause the original item and output", async (t) => {
+  const x = await setup(t, {
+    ...config,
+    rules: {
+      style: "buzz",
+      target: 10,
+      guard: true,
+      reveal: "together",
+      shared: true,
+      letters: false,
+      pass: false,
+    },
+  });
+  const search = x.player.search.bind(x.player),
+    status = x.player.status.bind(x.player);
+  x.player.search = async (...args) =>
+    (await search(...args)).map((t) => ({ ...t, imageKey: "cover" }));
+  let stamp;
+  x.player.status = () => ({ ...status(), ...stamp });
+  for (const change of [
+    null,
+    { imageKey: "different" },
+    { outputKey: "different" },
+    { itemId: 11 },
+    { now: { title: "Different", artist: "Unknown" } },
+  ]) {
+    stamp = {
+      outputKey: "hifi",
+      itemId: 10,
+      imageKey: "cover",
+      now: { title: "Waterloo", artist: "Unknown" },
+    };
+    const { round } = await x.run("scan", { code: a, round: x.status().round });
+    assert(x.status().timer.starting);
+    await x.advance(15001);
+    assert.equal(x.status().timer.recovery, "pause");
+    assert.equal(x.player.state, "playing");
+    assert(!x.status().board.answer);
+    await assert.rejects(x.run("release", { round }, guest), { status: 403 });
+    await assert.rejects(x.run("control", { round, action: "pause" }, guest), {
+      status: 403,
+    });
+    if (change) {
+      Object.assign(stamp, change);
+      assert.equal(x.status().timer.recovery, "reveal");
+      await assert.rejects(x.run("control", { round, action: "pause" }), {
+        status: 409,
+      });
+    }
+    await x.run("release", { round });
+    assert.equal(x.player.state, change ? "playing" : "paused");
+    assert.equal(x.status().board.answer.title, "Waterloo");
+    assert.equal(x.status().board.result, "missed");
+    assert(x.status().board.scores.every((s) => s.count === 0));
+    assert.equal(x.status().timer.recovery, undefined);
+    await assert.rejects(x.run("release", { round }), { status: 409 });
+  }
 });

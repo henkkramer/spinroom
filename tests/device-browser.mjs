@@ -159,12 +159,15 @@ try {
     await click("Game menu");
     await click("Game settings");
     const dialog = host.getByRole("dialog");
+    await click("Rules");
     await dialog.getByLabel("First listen").selectOption("5");
     await dialog.getByLabel("Extra time").selectOption("10");
+    await click("People");
     for (const [i, name] of ["Blue", "Orange"].entries()) {
       await click("Add team");
       await dialog.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
     }
+    await click("Rules");
     await click("Save game settings");
     await click("Join Blue");
     await host.locator(".turn strong").getByText("Blue").waitFor();

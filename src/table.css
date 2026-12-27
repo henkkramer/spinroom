@@ -123,24 +123,6 @@
   padding-left: 10px;
   border-left: 1px solid #ccc9c0;
 }
-.tvBoard .djLine {
-  margin: 2vw 0 0;
-  padding: 1vw 1.4vw;
-  color: #ffbc9b;
-  background: #ffffff10;
-  font-size: clamp(18px, 1.8vw, 36px);
-}
-.tvBoard .djLine strong {
-  color: white;
-}
-.tvBoard .djLine svg {
-  color: #ff865d;
-  width: 1.1em;
-  height: 1.1em;
-}
-.tvBoard .djLine span + span {
-  border: none;
-}
 .actions:empty {
   display: none;
 }
@@ -216,6 +198,15 @@
 .scoreLine b {
   white-space: nowrap;
 }
+.scoreTokens {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  margin-right: 4px;
+  color: #854017;
+  vertical-align: middle;
+}
 .scoreTrack {
   height: 6px;
   border-radius: 8px;
@@ -252,88 +243,10 @@
   display: block;
   padding-top: 3px;
 }
-.tvBoard {
-  background: #1b1b19;
-  padding: 4vw 6vw;
-  min-height: 100dvh;
-  color: #fbfaf6;
-}
-.tvBoard .brand {
-  font-size: clamp(24px, 2.6vw, 43px);
-}
-.tvBoard .brand svg,
-.tvBoard .eyebrow {
-  color: #ff865d;
-}
-.tvLive,
-.tvAnswer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 4vw;
-  gap: 3vw;
-}
-.tvBoard h1 {
-  font-size: clamp(44px, 7vw, 128px);
-  overflow-wrap: anywhere;
-}
-.tvBoard .eyebrow,
-.tvBoard small {
-  font-size: clamp(16px, 1.7vw, 29px);
-  line-height: 1.2;
-}
-.tvBoard .listening {
-  width: 34%;
-  flex-shrink: 0;
-  max-width: none;
-}
-.tvBoard .timeReadout {
-  color: white;
-  flex-wrap: wrap;
-}
-.tvBoard .timeReadout > svg,
-.tvBoard .coinCount {
-  display: none;
-}
-.tvBoard .timeReadout strong {
-  font: 800 clamp(38px, 6.8vw, 127px)/1 var(--display);
-  color: var(--orange);
-}
-.tvBoard .timeTrack {
-  width: 100%;
-  background: #ffffff33;
-  flex: auto;
-  height: 8px;
-}
-.tvAnswer {
-  border-radius: 1.8vw;
-  background: var(--orange);
-  color: var(--ink);
-  padding: 2.4vw 3vw;
-  margin: 3vw 0;
-}
-.tvAnswer h2 {
-  font-size: clamp(29px, 4.2vw, 80px);
-  overflow-wrap: anywhere;
-}
-.tvAnswer p {
-  font-size: clamp(20px, 2.8vw, 54px);
-  color: inherit;
-  font-weight: 650;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-.tvBoard .scoreGrid {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24vw), 1fr));
-  color: var(--ink);
-  gap: 1.25vw;
-}
-.tvBoard .scoreGrid article {
-  padding: 2vw;
-}
-.tvBoard .scoreLine strong,
-.tvBoard .scoreLine b {
-  font-size: clamp(24px, 2.85vw, 51px);
+.scoreGrid li.lastCard {
+  background: #ffdfca;
+  border-radius: 9px;
+  padding-inline: 7px;
 }
 @media (max-width: 740px) {
   .styleChoices button {
@@ -348,12 +261,5 @@
   }
   .paper input {
     padding: 10px 7px;
-  }
-  .tvBoard .scoreGrid {
-    grid-template-columns: 1fr;
-  }
-  .tvAnswer {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }

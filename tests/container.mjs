@@ -53,6 +53,17 @@ try {
   assert.equal((await request("/healthz")).status, 200);
   const html = await request("/");
   assert.equal(html.status, 200);
+  for (const font of readdirSync("dist/assets").filter((file) =>
+    /\.woff2?$/.test(file),
+  )) {
+    const response = await request("/assets/" + font);
+    assert.equal(response.status, 200, font);
+    assert.equal(
+      response.headers["content-type"],
+      font.endsWith(".woff2") ? "font/woff2" : "font/woff",
+    );
+    assert(response.body.length > 0);
+  }
   assert.equal(
     (await request(html.body.match(/src="(\/assets\/[^"]+.js)"/)[1])).status,
     200,

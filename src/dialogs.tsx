@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, type ReactNode } from "react";
 import {
   ArrowRight,
   Library,
+  ListMusic,
   Check,
   ChevronRight,
   CircleAlert,
@@ -572,11 +573,21 @@ export function Settings({
             </button>
           )}
           {!room.onDevice && (
-            <a className="zoneRow libraryLink" href="/?admin=1&panel=matches">
-              <Library size={18} />
-              Card library
-              <ChevronRight size={18} />
-            </a>
+            <>
+              <a className="zoneRow libraryLink" href="/?admin=1&panel=matches">
+                <Library size={18} />
+                Card library
+                <ChevronRight size={18} />
+              </a>
+              <a
+                className="zoneRow libraryLink"
+                href="/?admin=1&panel=matches&playlists=1"
+              >
+                <ListMusic size={18} />
+                Roon playlists
+                <ChevronRight size={18} />
+              </a>
+            </>
           )}
           <button
             type="button"

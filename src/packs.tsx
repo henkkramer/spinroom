@@ -128,7 +128,10 @@ export function PackPanel({ rows, job, reload }: Props) {
     if (row.date) value.years++;
     stats.set(row.deck, value);
   }
-  const progress = job && (job.running || job.paused || job.scope === "sync");
+  const progress =
+    job &&
+    job.scope !== "playlists" &&
+    (job.running || job.paused || job.scope === "sync");
   const count = enabled.reduce((n, p) => p.count + n, 0);
   return (
     <section className="packPanel">
@@ -170,73 +173,79 @@ export function PackPanel({ rows, job, reload }: Props) {
           </button>
         )}
       </div>
-      {(enabled.length > 0 || job?.running) && (
-        <details className="syncDetails">
-          <summary>
-            {enabled.length} selected · {count.toLocaleString("en")} cards ·{" "}
-            {job?.running ? "Syncing…" : "Sync to Roon"}
-          </summary>
-          <div className="libProgress">
-            <div>
-              <p>
-                Sync looks for unresolved recordings and missing years while
-                Roon is idle. Check suggested dates against your cards.
-              </p>
-              {progress && (
-                <small role="status">
-                  {job.running
-                    ? "Checking"
-                    : job.paused
-                      ? "Paused"
-                      : "Finished"}{" "}
-                  · {job.deck || "All enabled packs"} · {job.done} / {job.total}{" "}
-                  {job.waiting && " · " + job.waiting}
-                </small>
-              )}
-            </div>
-            <div className="packActions">
-              {job?.running ? (
-                <button
-                  className="primary"
-                  disabled={busy}
-                  onClick={() => submit("pause")}
-                >
-                  <Pause size={17} /> Pause sync
-                </button>
-              ) : (
-                <>
-                  <select
-                    aria-label="Packs to sync"
-                    disabled={busy || !enabled.length}
-                    value={scope}
-                    onChange={(e) => setScope(e.target.value)}
-                  >
-                    <option value="">All enabled packs</option>
-                    {enabled.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} · {p.id}
-                      </option>
-                    ))}
-                  </select>
+      {job?.scope === "playlists" && job.running ? (
+        <p className="packNote">
+          Playlist sync is running. Pause it in Playlists to change packs.
+        </p>
+      ) : (
+        (enabled.length > 0 || job?.running) && (
+          <details className="syncDetails">
+            <summary>
+              {enabled.length} selected · {count.toLocaleString("en")} cards ·{" "}
+              {job?.running ? "Syncing…" : "Sync to Roon"}
+            </summary>
+            <div className="libProgress">
+              <div>
+                <p>
+                  Sync looks for unresolved recordings and missing years while
+                  Roon is idle. Check suggested dates against your cards.
+                </p>
+                {progress && (
+                  <small role="status">
+                    {job.running
+                      ? "Checking"
+                      : job.paused
+                        ? "Paused"
+                        : "Finished"}{" "}
+                    · {job.deck || "All enabled packs"} · {job.done} /{" "}
+                    {job.total} {job.waiting && " · " + job.waiting}
+                  </small>
+                )}
+              </div>
+              <div className="packActions">
+                {job?.running ? (
                   <button
                     className="primary"
-                    disabled={busy || !enabled.length}
-                    onClick={() => submit("sync")}
+                    disabled={busy}
+                    onClick={() => submit("pause")}
                   >
-                    <RefreshCw size={17} />
-                    {dirty
-                      ? "Save & sync to Roon"
-                      : job?.paused &&
-                          job.scope === "sync" &&
-                          job.deck === scope
-                        ? "Resume sync"
-                        : "Sync to Roon"}
+                    <Pause size={17} /> Pause sync
                   </button>
-                </>
-              )}
+                ) : (
+                  <>
+                    <select
+                      aria-label="Packs to sync"
+                      disabled={busy || !enabled.length}
+                      value={scope}
+                      onChange={(e) => setScope(e.target.value)}
+                    >
+                      <option value="">All enabled packs</option>
+                      {enabled.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} · {p.id}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="primary"
+                      disabled={busy || !enabled.length}
+                      onClick={() => submit("sync")}
+                    >
+                      <RefreshCw size={17} />
+                      {dirty
+                        ? "Save & sync to Roon"
+                        : job?.paused &&
+                            job.scope === "sync" &&
+                            job.deck === scope
+                          ? "Resume sync"
+                          : "Sync to Roon"}
+                    </button>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
-        </details>
+          </details>
+        )
       )}
       {info && (
         <p role="status" className="libNotice">

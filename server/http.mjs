@@ -9,6 +9,7 @@ const types = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css",
   ".js": "text/javascript",
+  ".woff": "font/woff",
   ".woff2": "font/woff2",
   ".svg": "image/svg+xml",
   ".png": "image/png",
@@ -284,7 +285,11 @@ export function web({ room, hostCode, origin, device }) {
       return reply(res, snapshot(target, user, privateRoute));
     }
     if (action === "match-play") limit(user.add, 24);
-    if (action === "search" || action === "check") {
+    if (
+      action === "search" ||
+      action === "check" ||
+      (action === "move" && body.op === "find")
+    ) {
       limit(user.search, 16);
       limit(searches, 60);
     }

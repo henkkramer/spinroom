@@ -30,12 +30,13 @@ import { useDevice } from "./device";
 import { Mark, Record, Sleeve } from "./art";
 import { Invite, Request, Settings, Modal } from "./dialogs";
 import { Cards } from "./cards";
-import { Scoreboard } from "./table";
+import { Scoreboard } from "./turntable";
 import { CardLibraryPage } from "./library";
 import "@fontsource-variable/dm-sans";
 import "@fontsource/bricolage-grotesque/latin-800.css";
 import "./style.css";
 import "./table.css";
+import "./turntable.css";
 import "./phone.css";
 
 function Progress({ track, running }: { track: Track; running: boolean }) {

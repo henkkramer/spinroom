@@ -1,0 +1,394 @@
+.partyControls,
+.gameTools,
+.longRow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.gameTools {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.gameTools:empty::after {
+  content: "No table actions available yet.";
+}
+.partyControls details,
+.gameTools details,
+.receipt {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 12px;
+}
+:is(.gameTools, .partyControls, .receipt) summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.gameTools details > * + *,
+.partyControls details > * + * {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+}
+.partyControls :is(button, input, select),
+.gameTools :is(button, input, select),
+.longRow button {
+  min-height: 44px;
+}
+.partyControls select,
+.gameTools select,
+.entryTeam select {
+  background: white;
+  border-radius: 10px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  font-size: 16px;
+  padding: 8px;
+}
+.partyControls > .go,
+.partyControls > .light,
+.gameTools .go,
+.gameTools .light,
+.longRow .go {
+  border-radius: 13px;
+  font-size: 16px;
+  padding: 12px;
+  font-weight: 750;
+}
+:is(.gameTools, .partyControls, .longRow) .go {
+  background: var(--orange);
+  color: var(--ink);
+}
+:is(.gameTools, .partyControls) .light {
+  background: #ece9e1;
+  color: var(--ink);
+}
+.cardPage .game:has(.partyControls) .cardFace {
+  min-height: 154px;
+}
+.cardPage .game:has(.partyControls) .cardFace.flipped {
+  min-height: 213px;
+}
+.cardPage .game:has(.partyControls) .playRow {
+  display: flex;
+  gap: 9px;
+}
+.cardPage .game:has(.partyControls) .playRow button {
+  flex: 1;
+}
+.partyControls {
+  text-align: center;
+}
+.partyControls p {
+  font-size: 14px;
+  line-height: 1.42;
+  color: #504c46;
+}
+.partyInfo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  line-height: 1.22;
+}
+.partyInfo > * {
+  font-weight: 700;
+  border-radius: 10px;
+  padding: 6px 10px;
+  background: #a389631c;
+}
+.partyInfo strong {
+  background: #ffdfbd;
+  color: #231708;
+}
+.partyInfo .recordBeat {
+  background: #136448;
+  color: white;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .recordBeat {
+    animation: record 1s ease-out;
+  }
+  @keyframes record {
+    50% {
+      transform: scale(1.13);
+    }
+  }
+}
+.yearWheel,
+.privateEntry {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.yearWheel button,
+.privateEntry button {
+  width: auto;
+  padding-inline: 16px;
+  flex-shrink: 0;
+}
+.yearWheel input,
+.privateEntry input,
+.privateEntry select {
+  flex: 1;
+  min-width: 0;
+}
+.yearWheel input {
+  font: 800 24px var(--display);
+  text-align: center;
+}
+.partyControls input[type="range"] {
+  margin: 0;
+  width: 100%;
+  padding: 0;
+  accent-color: #c9471e;
+}
+.partyControls input[type="checkbox"] {
+  width: 20px;
+  vertical-align: middle;
+  accent-color: #cc421a;
+}
+.cardPage .tableBanner {
+  padding: 9px;
+  min-height: 38px;
+  font-size: 14px;
+  border: 1px solid #d5ccc0;
+  border-radius: 16px;
+  margin-block: 6px;
+}
+.cardPage .rivalPass {
+  min-height: 37px;
+  width: 100%;
+}
+.receipt {
+  margin-top: 5px;
+  font-size: 14px;
+}
+.roundLines,
+.ballotList {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.roundLines > div,
+.ballotList li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #a0896b21;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+.rangeTrack {
+  position: relative;
+  background: #b4a38555;
+  flex: 1;
+  height: 6px;
+  border-radius: 8px;
+}
+.rangeTrack i {
+  position: absolute;
+  height: 10px;
+  top: -2px;
+  border-radius: 8px;
+  background: #36302b;
+  min-width: 4px;
+}
+.rangeTrack b {
+  position: absolute;
+  width: 3px;
+  height: 24px;
+  top: -9px;
+  background: #008759;
+}
+.tvBoard .tvSession {
+  gap: 1.5cqh;
+  overflow: hidden;
+}
+.tvBoard .tvSession .partyInfo,
+.tvBoard .tvSession .roundLines,
+.tvBoard .tvSession .ballotList {
+  position: relative;
+  font-size: clamp(14px, 2.4cqh, 38px);
+  font-weight: 650;
+  line-height: 1.16;
+  justify-content: flex-start;
+}
+.tvBoard .tvSession .partyInfo > * {
+  background: #ddd1b431;
+}
+.tvBoard .tvSession .partyInfo strong {
+  background: #ffe9cf;
+}
+.tvSession :is(.roundLines, .ballotList) > * {
+  padding: 0.35em 0.5em;
+  background: #d6ab8038;
+}
+.tvSession.tvAnswer .roundLines > div {
+  background: #fff1dc91;
+}
+.tvBoard
+  .tvMessage.tvSession:has(.roundLines, .ballotList)
+  :is(h1, h1.medium, h1.long) {
+  font-size: clamp(24px, 5.1cqh, 64px);
+  line-height: 1.02;
+}
+.tvBoard .tvMessage.tvSession:has(.roundLines, .ballotList) p {
+  font-size: 2.8cqh;
+}
+.tvSession .ballotList:has(li:nth-child(5)),
+.tvSession .roundLines:has(> div:nth-child(6):not(:has(.rangeTrack))) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tvSession .ballotList:has(li:only-child) {
+  font-size: 4cqh;
+}
+.tvSession .roundLines > div {
+  min-width: 0;
+}
+.tvSession .roundLines > div > span {
+  min-width: 0;
+}
+.tvSession .roundLines > div > strong {
+  max-width: 38%;
+}
+dialog:has(.longRow) {
+  max-width: min(96vw, 1200px);
+  max-height: 96dvh;
+}
+.longRow .ruleSwitch {
+  overflow-x: auto;
+}
+.longRow .ruleSwitch button {
+  min-width: max-content;
+  padding-inline: 12px;
+}
+.recordRow,
+.recordRow > div {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.recordRow {
+  overflow: auto;
+  gap: 5px;
+  padding: 8px 0;
+}
+.recordRow button {
+  min-width: 48px;
+  height: 92px;
+  border-radius: 12px;
+  border: 2px dashed #bda990;
+  font-size: 26px;
+  margin-right: 5px;
+}
+.recordRow button[aria-pressed="true"] {
+  background: #ffb18e;
+  border-style: solid;
+  border-color: var(--orange);
+}
+.recordRow article {
+  width: 148px;
+  min-height: 114px;
+  padding: 12px;
+  display: grid;
+  gap: 5px;
+  background: #1f1f1b;
+  color: white;
+  border-radius: 10px;
+  overflow-wrap: anywhere;
+}
+.recordRow article b {
+  color: #ff935f;
+  font: 800 29px var(--display);
+}
+.recordRow article small {
+  color: #d8d1c5;
+}
+.dragSleeve {
+  touch-action: none;
+  cursor: grab;
+  min-height: 46px;
+  background: #ff7848;
+  border-radius: 12px;
+}
+@media (orientation: landscape) and (max-height: 480px) {
+  dialog:has(.longRow) .dialogBody {
+    padding: 9px 16px;
+  }
+  .longRow {
+    gap: 4px;
+  }
+  dialog:has(.longRow) .line {
+    margin: 0;
+  }
+  .recordRow article {
+    min-height: 92px;
+    padding: 6px;
+  }
+}
+
+.partyControls .doubleBet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+}
+.partyControls .doubleBet input {
+  display: inline-block;
+  margin: 0;
+  padding: 0;
+}
+.tvBoard .tvSession .roundLines,
+.tvBoard .tvSession .ballotList {
+  justify-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+}
+.roundLines > .rangeLine {
+  display: grid;
+  grid-template-columns: minmax(0, 20%) 6em minmax(0, 1fr) 2em;
+  align-items: center;
+}
+.roundLines > .rangeLine > strong {
+  max-width: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tvBoard .tvSession .roundLines > .rangeLine > strong {
+  max-width: 100%;
+}
+.tvBoard .tvSession .rangeLine {
+  grid-template-columns: minmax(0, 26%) 7em minmax(0, 1fr) 3em;
+  font-variant-numeric: tabular-nums;
+}
+.tvBoard .tvSession .rangeTrack b {
+  background: #087947;
+  box-shadow: 0 0 0 1px white;
+}
+.tvBoard
+  .tvSession
+  :is(.roundLines, .ballotList):has(> :nth-child(5)):not(:has(.rangeTrack)) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.tvBoard .tvSession .ballotList:has(li:only-child) {
+  font-size: 4cqh;
+}
+.tvBoard .tvSession .roundLines:has(> :nth-child(6)) {
+  font-size: 1.9cqh;
+  gap: 3px;
+}
+.tvBoard .tvSession .roundLines:has(> :nth-child(6)) > div {
+  padding-block: 0.25em;
+}
+@media (max-width: 375px) {
+  .rangeLine {
+    font-size: 13px;
+  }
+}

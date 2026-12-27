@@ -1,6 +1,6 @@
 # Spinroom
 
-[Play a sample round](https://henkkramer.github.io/spinroom/) · [Connect Roon](#connect-a-roon-server) · [Choose your packs](#choose-your-packs) · [MIT license](LICENSE)
+[Play a sample round](https://henkkramer.github.io/spinroom/) · [Connect Roon](#connect-a-roon-server) · [Choose your packs](#choose-your-packs) · [Use Roon playlists](#use-roon-playlists) · [MIT license](LICENSE)
 
 Spinroom is a self-hosted music room for one Roon zone. Guests can request songs, scan physical music cards or draw from the host’s matched library. Play at your own pace, build a team timeline or race to buzz in.
 
@@ -62,15 +62,21 @@ The original eight-digit code works until you change it. Afterward `host.json` h
 
 The lock next to the playback device is green and open on a host phone and closed for guests. Tap it to open **Host settings**. Enter the host PIN if prompted. **Card player layout** switches every phone in the room between **Vinyl** (clock on the record) and **Sleeve** (clock beside the record). Vinyl is the default. Changing the layout keeps the current turn, guesses, scores and remaining time. A private listening session inherits the home choice and keeps its changes separate.
 
-The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. The Spinroom button in the top left shows Classic, Timeline or Buzzer. Tap it to open the **Game menu**. Hosts can choose **Game settings** or **Invite guests** here or in **Host settings**. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
+The dot under the device is green when Roon is connected. Tap the team name at the top to change teams between turns. The Spinroom button in the top left shows the current game. Tap it to open the **Game menu**. Hosts can choose **Game settings** or **Invite guests** here or in **Host settings**. Tap the scores to open team timelines. Longer lists of gaps scroll within the card player. **All gaps** opens the full list.
+
+## Guided setup and nine games
+
+Open **Card player → Spinroom → Game settings**. Choose **People → Game → Rules**. The room shares teams and DJs across games. Each game remembers its own rules and timers.
+
+Alongside Classic, Timeline and Buzzer, try **Close Call**, **Title Bluff**, **Beat the Clock**, **Seconds for Sale**, **Risk the Stack** or **Secret Selectors**. See the [game night guide](docs/spinroom-play-guide.md) for private voting, paper play, generation piles, team tokens, corrections and the afterparty queue.
 
 ## Team turns and timed cards
 
 In **Card player**, tap **Spinroom → Game settings** as the host. Add team names in turn order or leave the list empty for individual play. Choose a starting team if needed. The team on turn appears between Spinroom and the speaker. Tap it to see who is next. Opening the scanner shows who will get the next card. A successful new card advances the turn. An unresolved scan, duplicate camera frame, correction or extra listen keeps the turn. Turn off **Rotate turns** to choose the next team manually.
 
-The first listen defaults to **30 seconds**. Both listening intervals accept 5, 10, 15, 20, 30, 45 or 60 seconds and **Full song**. Extra time follows the initial interval unless you choose another length. A new initial interval applies to the next card. Home game settings are saved. A private listening session inherits those settings and keeps its changes separate.
+The first listen defaults to **30 seconds**. Both listening intervals accept 5, 10, 15, 20, 30, 45 or 60 seconds and **Full song**. Extra time follows the initial interval unless you choose another length. A new initial interval applies to the next card. **Save game settings** remembers each game's rules, goal, rotation and timers separately. Switching between Classic, Timeline and Buzzer restores the last setup saved for that game. The team list and DJs are shared across games. Starting cards, one-off turn choices, guesses and scores stay out of the saved defaults. **Play on this device** starts with the home settings and remembers its own changes across sessions.
 
-The shared clock starts once Roon reports the matching recording playing. Buffering and manual pauses preserve the remaining time. At zero Spinroom pauses the song. Pay one physical token at the table and tap **Buy** on any participating phone to continue from that point. Each purchase adds one listen for the same team. The app counts tokens spent on the current card and leaves balances to the players. **Full song** lets Roon play through without a timer.
+The shared clock starts once Roon reports the matching recording playing. Buffering and manual pauses preserve the remaining time. At zero Spinroom pauses the song. In Timeline, the table decides whether to tap **Add** for another listen or **Play rest** for the rest of the song. Extra listening in Timeline is always free. In Classic and Buzzer, pay one physical token at the table and tap **Buy** on a participating phone. **Full song** lets Roon play through without a timer.
 
 Roon sometimes shows extra performers during playback and leaves out writers listed in search results. For a slash-separated list with extra performers, Spinroom checks the title and artwork, looks for the card’s performers and verifies each name against the selected recording’s credits. If Spinroom cannot confirm the recording, check playback in Roon. The timer cannot stop an unverified song.
 
@@ -79,23 +85,51 @@ Roon sometimes shows extra performers during playback and leaves out writers lis
 In **Game settings**, choose a game and enter team names. Each player opens the invitation on their phone and taps their team before the first card. A solo player can use their name as a team. For shared Buzzer, put a single scanning phone in the middle and skip joining. Team selection locks during a guarded turn. Starting over from Game settings clears scores, team selections and draw history. After a win, **Play again** keeps seats and rules. Confirm the rematch to reset scores, cards and the winner. For digital Timeline, choose fresh random starters or enter printed years. Scores and starter cards last for the current game and clear when the server restarts.
 
 - **Classic** starts with private flips and automatic rotation. Cards show the title and artist only. **Guard the live card** blocks the next scan until the turn ends or a redraw is allowed. Choose how to reveal the song in **Game settings**.
-- **Timeline** starts each team with one face-up card. Enter the starter years or choose **Deal random starters** before the first turn. Digital play uses adjacent gaps from that team’s timeline. Select a gap and use **Change gap** to revise it until the flip. The title and artist guess is optional. Only the placement earns a point. Anyone on the active team or the host can flip the disc to reveal the song and score automatically. Both ends are inclusive. A 1994 card fits before or after 1994, including between two 1994 cards. The first team to ten cards wins by default. Choose any target from 2 to 50. For physical timelines the host chooses **Paper timeline** in Game settings. Players can then enter one or both bordering years.
+- **Timeline** starts each team with one face-up card. Enter the starter years or choose **Deal random starters** before the first turn. Digital play uses adjacent gaps from that team’s timeline. In a game without challenges you can use **Change gap** to revise a placement until the flip. The title and artist guess is optional. Only the placement earns a point. Anyone on the active team or the host can flip the disc to reveal the song and score automatically. Both ends are inclusive. A 1994 card fits before or after 1994, including between two 1994 cards. The first team to ten cards wins by default. Choose any target from 2 to 50. For physical timelines the host chooses **Paper timeline** in Game settings. Players can then enter one or both bordering years.
 - **Buzzer** needs two or more teams. Choose **Game settings → Buzzer → Answer time** for 5 or 10 seconds. The default is 10 seconds. The first buzz locks extra time and redraws for the rest of the song.
 
-Timeline uses the saved card year or, if none is saved, the suggested year in **Card years**. If neither exists, enter the printed year and tap **Score placement**. For a paper turn without a locked gap, the host uses **Game menu → Reveal paper turn**, then **Won** or **Missed**. On a shared phone, tap **Pass to** after viewing the automatic result to cover the card for the next turn.
+Timeline uses the saved card year or, if none is saved, the suggested year in **Card years**. If neither exists, enter the printed year and tap **Score placement**. For a paper turn without challenges or a locked gap the host uses **Game menu → Reveal paper turn**, then **Won** or **Missed**. On a shared phone, tap **Pass to** after viewing the automatic result to cover the card for the next turn.
 
 Before the next deal, the host can use **Correct printed year** on a scored placement. This applies once to the last turn, rechecks its original gap and updates the winner. It leaves the library unchanged. To save the correction for future games too, edit the card in **Card years**. An explicit year change there also rechecks the latest eligible home placement if it has not been corrected yet.
 
+### Timeline team tokens
+
+Turn on **Game settings → Timeline → Use team tokens** to track tokens in Spinroom. Each team starts with two and can hold up to five. The counter next to the score shows the team on turn. Tap the score to see every team’s balance. The TV shows them too. The setting is saved with Timeline. A new game or rematch starts everyone at two again.
+
+After the flip, the active team or host taps **Incorrect** or **Correct** for the **artist and title**. Say the answer aloud or type it before the flip. The first verdict counts. A correct answer earns one token even if the placement misses or another team steals the card. Spinroom checks the year separately. A correct placement earns the card even when the song guess is wrong.
+
+| Action | Cost |
+| --- | --- |
+| Claim a rival gap with **Challenges & steals** enabled | 1 token from the challenger |
+| Confirm a **Redraw** | 1 token from the team on turn |
+| Use a **Joker** | 3 tokens from the team on turn |
+| Add listening time or use a one-letter hint | Free |
+
+Choose **Joker** before locking the placement and confirm the spend. The year stays hidden until the flip. The card goes into the correct gap automatically, without a challenge window. If the year is missing, the host enters it after the song check. Correcting a printed year moves a Joker card to its new position. Year corrections never charge or award tokens a second time.
+
+### Timeline challenges and steals
+
+Turn on **Game settings → Timeline → Challenges & steals** with two or more teams. Leave it off for the usual instant flip. Challenges hide the answer from every team until the flip. Spinroom deducts team tokens automatically when enabled. Otherwise, settle physical tokens at the table.
+
+1. Make any optional song guess first. Choosing a gap locks the placement, pauses the recording and starts a separate ten-second countdown. Adding time, changing gaps and redrawing are now closed for this song.
+2. A rival taps one free gap on the **active team’s** timeline and spends one token. The first claim on each gap wins that space. Each team gets one claim. A neutral host or the player passing a shared phone can enter claims for rivals at the table. In **Paper timeline**, enter the printed bordering years for each placement.
+3. Rivals can pass. When nobody can act or the clock reaches zero, the active team or host flips the disc. If the year fits the original gap, that team keeps the card. Equal years count on either side. A challenger whose gap also fits still spends the token.
+4. If the original team missed, the host taps the successful challenger to award the steal. Only matching claims can win. The card goes into the winner’s own timeline in year order and the usual turn rotation continues. No valid claim means no award.
+
+**Correct printed year** rechecks the original placement and the rival gaps together. If a steal becomes possible, choose the successful rival before the next deal.
+
 ### Buzzer rounds
 
-**One phone on the table** is a host switch under **Game settings → Buzzer**. Use that phone to scan or draw. The first person to tap **Buzz!** says the answer out loud, then picks up the phone and taps the disc privately. **Correct** opens the team picker. Tap the team name to award the point. **Incorrect** or **No** at timeout resumes the same song immediately. Track who is out at the table. There is no vote on a shared phone.
+Under **Game settings → Buzzer**, choose **One buzz per song** to decide what happens after a wrong answer. This starts on for a shared phone and off for separate phones. Spinroom remembers an explicit choice with your Buzzer settings. Change it between songs.
 
-**Separate phones** require players on at least two teams before the first scan. The room shows which teams are ready. **Other teams vote** is on by default for a new multi-phone game. Turn it off to trust the buzzer and award a point immediately on **Correct**.
+- **On** — The first buzz is the only attempt. Say your answer aloud, then flip the record. The TV and every phone show the song immediately. **Incorrect** ends the song with no point, just like **End & reveal**. Scan or draw the next card when ready.
+- **Off** — Only the phone that buzzed sees the song when it flips. **Incorrect** resumes the same recording for the remaining players. On separate phones the team that missed sits out until the next song. On one shared phone, track misses at the table. The answer stays hidden until a correct claim, the last team misses or the host ends the song.
 
-1. Join before the scan or random draw. The first buzz received pauses the music and holds the listening time. On Vinyl the ring counts down clockwise while listening and counterclockwise while answering.
-2. Say the answer aloud and tap the record on the phone that buzzed to check privately. At zero, that phone alone gets **Answer provided on time?** Music stays paused. **Yes** opens the private check. **No** rules the team out for the song.
-3. **Incorrect** has the same effect as No. The remaining teams can buzz as the same recording resumes from the pause. The song stays hidden until a claim, all teams are out or the host ends the round.
-4. With voting enabled, **Correct** shares the song with the room. Each other team that joined before the draw votes once, including teams that already missed. A majority awards or rejects the point. The host settles a tie. The song ends after the vote because all players have seen the answer.
+The first buzz pauses the music and listening clock. On Vinyl the ring counts clockwise while listening and counterclockwise while answering. At zero, confirm **Answer provided on time?** on the shared phone or, with separate phones, on any playing phone or the host’s phone. The first tap counts. **Yes** opens the same check as flipping the disc. **No** counts as a miss, so with **One buzz per song** on it reveals the song and ends the round. The TV and spectators cannot decide.
+
+**One phone on the table** uses the scanning phone as the buzzer. After **Correct**, tap the scoring team to award the point. No vote is needed.
+
+**Separate phones** require players on at least two teams before the first scan. With **Other teams vote** on, the buzzing player taps **Correct** to open a vote. Each other team that joined before the draw votes once, including teams that already missed. A majority awards or rejects the point and the host breaks ties. The song ends after a vote because everyone has seen the answer. With voting off, any seated player or the host can mark the answer. The first verdict counts and **Correct** immediately awards the buzzing team a point.
 
 Reloading the same browser restores an outstanding confirmation or vote. If a phone cannot return, the host chooses **Game menu → Void song → Void song and keep scores**. This abandons the current answer without a point or a private reveal. Votes cannot carry over to another song.
 
@@ -105,7 +139,7 @@ Finish your guess before tapping the card. One tap by a player on the active tea
 
 With **Everyone taps to reveal**, the Classic ready count includes every connected team member when the card starts, including a host who joined a team. A neutral host, spectators, TVs, extra tabs in the same browser and library pages do not add votes. With no teams, each connected game session counts. In pass-the-phone play, only the scanner taps. A disconnected player can return in the same browser. If a player leaves permanently, the host can end or redraw the turn without revealing it. With **Host and all players tap to reveal**, a playing host’s single tap also counts as approval, in any order. A host watching from the sidelines taps once after all players are ready.
 
-With **Opponents can peek first**, the active team or a neutral host starts the song. Each opponent can peek privately and hide the answer again without pausing playback. In Classic, anyone on the active team can tap **Flip for everyone**. That single tap locks guesses and shows the title and artist on every phone and the TV, even if an opponent had hidden a peek. In Timeline, the active team or host flips after a gap is locked. **One-letter hints for tokens** lets the team spend a physical token for the first letter of the artist or title.
+With **Opponents can peek first**, the active team or a neutral host starts the song. Each opponent can peek privately and hide the answer again without pausing playback. In Classic, anyone on the active team can tap **Flip for everyone**. That single tap locks guesses and shows the title and artist on every phone and the TV, even if an opponent had hidden a peek. In Timeline, the active team or host flips after a gap is locked. Enable **Free one-letter hints** in Timeline to see the first letter of the artist or title, even at zero tokens. In Classic, **One-letter hints for tokens** uses a physical token per letter.
 
 ### Team phones, redraws and DJs
 
@@ -113,11 +147,13 @@ A guest can select **Watch only** to keep their phone read-only. Where scanning 
 
 Join the same team on multiple phones to see **Your turn** together. The first teammate to tap **Lock answer** submits the shared guess. It appears on the other team members’ phones, and the form closes for everyone on that team. Buzzer rounds use spoken answers.
 
-**One-token redraw** starts enabled. Buzzer permits it only before the first buzz. Before the shared reveal, the team on turn or the host can tap **Redraw → Spend 1 token**. Pay a physical token at the table. Spinroom pauses the card, keeps the same team and DJ, and waits for **Scan replacement** or **Random card**. The replacement starts a fresh first listen with no previous guesses, placements or hints. A failed scan can be retried at no extra cost. Guest redraws follow **Guest scans**. The host can still use **Allow redraw · no token** to correct an accidental scan in a guarded game.
+**One-token redraw** starts enabled. Buzzer permits it only before the first buzz. Before the shared reveal, the team on turn or the host can tap **Redraw → Spend 1 token**. Spinroom deducts a team token in tracked Timeline games. Otherwise pay a physical token at the table. Spinroom pauses the card, keeps the same team and DJ, and waits for **Scan replacement** or **Random card**. The replacement starts a fresh first listen with no previous guesses, placements or hints. A failed scan can be retried at no extra cost. Guest redraws follow **Guest scans**. In guarded games with team tokens off, the host can use **Allow redraw · no token** to correct an accidental scan.
 
 In **Game settings → Rotate the DJ**, add names in scanning order. Choose a starting DJ or set the next DJ for a specific turn. The roster is saved separately from teams. Phones and the TV show the current and next DJ even when team rotation is off. For a shared phone, enable **Pass one phone around** and tap the DJ’s name on the handoff screen to scan for the displayed team. The existing scan permissions still apply. Remove all DJ names to hide the rotation.
 
-Use **Random card** in place of scanning. Draws use manual and confident matches, skip cards already drawn until the pool runs out and require a year in Timeline. The recording must still be available in Roon. Open **Invite guests → Open TV scoreboard** for a read-only display of teams, scores and the clock. It waits for the public reveal even when opponents know the answer. The home display is at `/?tv=1`. For private device play, use the TV link from that game’s invitation.
+Turn on **Game menu → Game settings → Complete cards only** to require a title, artist, Roon recording and year for every new scan, random draw, redraw and random Timeline starter. This setting starts off and saves separately for Classic, Timeline and Buzzer. Suggested and approved years both count, including years found for synced playlists. If a recording still needs review, Spinroom uses its first suggestion without approving it. A saved override takes priority. Incomplete cards stay in the host library for editing. Scanning one asks for another card without showing a song or changing turns.
+
+Use **Random card** in place of scanning. By default, draws use manual and confident matches, skip cards already drawn until the pool runs out and require a year in Timeline. The recording must still be available in Roon. Open **Invite guests → Open TV scoreboard** for the read-only Turntable display. The record counts down the listen, challenge or Buzzer answer time. It shows the teams and DJs, the Classic reveal count in guarded play, and scores in Timeline and Buzzer. Timeline marks the placement with a question mark and rival claims with their team symbols. The TV shows a large orange card with the song and performers after a shared reveal. Private peeks and the buzzer’s private check stay off the TV. The home display is at `/?tv=1`. For private device play, use the TV link from that game’s invitation.
 
 ## Play on this device (optional)
 
@@ -173,7 +209,7 @@ Changing the speaker in Card player keeps team seats and scores. Confirming a sw
 3. A match immediately invokes Play Now in the selected zone and can replace the current music. Use a dedicated zone or queue and turn off Roon Radio if you want to avoid automatic follow-on music.
 4. In the default Classic game, tap the face-down record once to see the song and artist on that phone. Tap again to hide them. The next successful scan deals a new face-down card to every phone. Separate Roon remotes, TV displays and streamers may show the answer.
 
-In private flip mode, an unresolved scan opens **Link this card** on the scanning phone. Choose a result or search by title or artist. The selection starts playback and saves the link for everyone. A player who wants to guess can hand their phone to someone else for this step. In guarded Classic, Timeline and Buzzer, use the host library to resolve missing recordings between games so suggestions cannot spoil the turn.
+In private flip mode with **Complete cards only** off, an unresolved scan opens **Link this card** on the scanning phone. Choose a result or search by title or artist. The selection starts playback and saves the link for everyone. A player who wants to guess can hand their phone to someone else for this step. In guarded Classic, Timeline and Buzzer, use the host library to resolve missing recordings between games so suggestions cannot spoil the turn.
 
 Only the host can pause playback, manage saved mappings, check a card without playing it, choose a zone or disable guest scans in **Host settings**. To verify a match, choose **Game menu → Check without playing**. Switching back to Guest playlist restores the previous request setting and can expose the current track.
 
@@ -184,6 +220,25 @@ Under **Host settings → Roon profile**, the host can choose a shared playback 
 Selecting a profile changes the whole room immediately. Tap **Save as default** to keep that choice across Spinroom restarts. A check mark identifies the saved default. You can switch temporarily without changing it. To stop pinning a specific profile, select **Roon default** and save it. On upgrade, Spinroom keeps the previously stored selection as the room default.
 
 Spinroom checks a named profile in the same Roon Browse session as each search and stops if Roon cannot confirm it. Changing profiles expires pending search results and leaves the current song and queue alone. If Roon has multiple profiles with the same name, give them distinct names before selecting one in Spinroom.
+
+### Use Roon playlists
+
+Open **Host settings → Roon playlists** or `/?admin=1&panel=matches&playlists=1` in the home room. Choose a Roon zone and the profile that owns the playlists. The **Playlists** tab is separate from the guest request queue.
+
+1. Tick the playlists you want. **Show tracks** previews up to five entries without playing them. **Refresh list** reloads names from Roon.
+2. Choose **Packs**, **Playlists** or **Both** for **Random card** and **Deal random starters**. The default is **Packs**. A QR scan always uses the scanned card. The same saved selection applies to **Play on this device**.
+3. Choose **Save & sync**. Spinroom reads enabled lists in pages while Roon is idle. It keeps each completed list in private storage and suggests years. You can close the page during a sync. Pause and resume from Playlists. To switch between already synced lists, tick or untick them and choose **Save**. Disabled lists keep their recordings and years.
+4. Open **Review years** on a list to check suggested dates, approve them or type replacements. A saved host year always wins. Classic and Buzzer can draw songs without a date. Timeline needs a year for every song, including starters. For a different recording or performer credit, choose the list in **Recordings**.
+
+The progress panel shows the playlist being read, entries checked, cards saved and how many have a year. A complete list replaces the previous copy in one step. Playing music on **any Roon zone** puts the job on hold. The panel names the zone and resumes automatically after playback stops. The online pass shows how many missing dates were checked, how many were found and when a busy provider will be retried. You can change the draw source during that pass. Choose **Find missing years** to work on songs already imported without reading the playlists again.
+
+Spinroom checks saved card dates and Roon metadata first. With online lookups enabled, the **MusicBrainz** checkbox sends a missing song’s title and artist to [MusicBrainz recording search](https://musicbrainz.org/doc/MusicBrainz_API/Search/RecordingSearch). Playlist names, audio, account details and Roon identifiers stay private. Uncheck it before syncing for local-only dates, or disable all online metadata lookups with `ONLINE_LOOKUP=false`. Spinroom alternates between playlists and waits at least 1.3 seconds between MusicBrainz requests. If the service is busy, Spinroom backs off, honours the server’s retry time and revisits failed songs up to twice. Saved results are preserved. An interrupted online year pass resumes for the same saved selection after a restart. A manual pause cancels automatic resumption. Check dates for reissues and live recordings.
+
+For a second opinion on missing dates, select **Also search Apple’s iTunes catalogue** before starting **Find missing years**. This optional [iTunes search](https://performance-partners.apple.com/search-api) runs only when MusicBrainz is busy or has no usable match. Spinroom sends a song title and, for simple credits, its artist. It checks full performer names locally, waits at least 3.4 seconds between Apple requests and keeps only suggested dates and their source. Set `ITUNES_COUNTRY` to a two-letter storefront code (default `NL`). A search can return a reissue, so check the suggested year in the library. You can resume pending work with the same providers after a restart.
+
+For extra local coverage you can supply a private `playlist-catalogue.json` and an optional `playlist-catalogue-extra.json` in the state directory. Use a JSON array of records like `[{"title":"Example Song","artist":"Example Band","year":1994,"source":"My chart"}]`. Use a catalogue you have permission to use. The next sync or **Match years** checks full artist names inside Roon credits, tolerates remaster labels and checks for conflicting dates. Suggestions are marked for review. Host-approved years are preserved.
+
+Sync after editing or reordering a list in Roon. Spinroom checks the expected title, artist and artwork before playing a playlist entry and skips stale entries. Duplicate songs across selected sources count once in random draws. Roon must expose the playlist and its individual tracks to the selected profile. If necessary set `ROON_MENU_PLAYLISTS` to the localized label. Identical playlist names with indistinguishable metadata need distinct names. A host can enable up to 100 lists, with a limit of 10,000 songs per list and 20,000 stored entries across all lists. Include `playlists.json`, `playlist-years.json`, `years.json`, `pending-playlist-years.json` and any private catalogue in backups.
 
 ### Choose your packs
 
@@ -223,9 +278,10 @@ To supply a private catalogue, put an optional `year-hints.json` in the state di
 
 - Anyone in the game can scan a printed `hitstergame.com` link. Hosts can also use direct `open.spotify.com/track/…` links and Spotify track URIs. The scanner accepts printed links with or without the protocol prefix. For instance, `www.hitstergame.com/nl/00042` identifies Dutch Original card 42. The number alone contains no title, artist or year. Scan inside Spinroom to route playback to Roon.
 - An explicit edition in the path wins. Dutch links without an edition default to Original. For another legacy printing, set `LEGACY_EDITIONS` in the environment file using its region and SKU. The [Dutch publisher FAQ](https://hitstergame.com/nl-nl/pages/faq) lists the available physical editions.
+- For Roon playlist imports, see [playlist year lookup and privacy](#use-roon-playlists).
 - With `ONLINE_LOOKUP=true`, entering card mode preloads an in-memory edition index from the publisher. On a cache miss Spinroom uses the identifier to read the title and credited performers from the public Spotify embed page. Duets retain both performers. The longer Roon credit string is kept internally to find the recording again. No Spotify login or playback is involved. These external formats can change or become unavailable. There is no bundled deck, audio, artwork or remote script.
-- Only a matching normalized title and artist credit can start automatic playback. All credited performers must be present for a duet. Roon sometimes lists composers first. A background search by artist and title can accept a trailing artist credit when it appears in the first eligible exact result and has a unique lineup. A broad search or a fresh scan needs stronger evidence for a secondary credit, such as a second version with the same contributors in a different order. A conflicting acoustic, tribute or karaoke credit moves that version to review. After upgrading, choose **All unresolved** to recheck older secondary credits. Credits alone cannot guarantee a particular recording. Availability depends on your Roon library and connected services.
-- When a confident match is missing, Spinroom shows the scanner the results it already has. If the combined search found nothing usable, it tries the title alone once. If no card details are available, type a title or artist. Guests can only link a card from their own unresolved scan while guest scans are enabled. A new scan replaces pending suggestions. The host can also use **Change card link** after their own scan to play a replacement immediately.
+- Spinroom checks the normalized title and artist against the chosen recording before playback. With **Complete cards only** enabled, this can be the top suggestion for a card under review. All credited performers must be present for a duet. Roon sometimes lists composers first. A background search by artist and title can accept a trailing artist credit when it appears in the first eligible exact result and has a unique lineup. A broad search or a fresh scan needs stronger evidence for a secondary credit, such as a second version with the same contributors in a different order. A conflicting acoustic, tribute or karaoke credit moves that version to review. After upgrading, choose **All unresolved** to recheck older secondary credits. Credits alone cannot guarantee a particular recording. Availability depends on your Roon library and connected services.
+- In private flip mode with **Complete cards only** off, if a confident match is missing, Spinroom shows the scanner the results it already has. If the combined search found nothing usable, it tries the title alone once. If no card details are available, type a title or artist. Guests can only link a card from their own unresolved scan while guest scans are enabled. A new scan replaces pending suggestions. The host can also use **Change card link** after their own scan to play a replacement immediately.
 - Open **Host settings → Card mappings** to review manually linked cards from any phone. Filter by card number, artist or title. Choose a card, search Roon and tap the replacement to save it without interrupting playback. **Remove mapping** restores automatic lookup after confirmation. The next scan uses the new choice. The title, credits and query are stored in `cards.json` and searched afresh because Roon item keys are session-specific. Automatic metadata stays in a separate cache.
 - In the demo, paste `www.hitstergame.com/nl/90003` as a guest to try selecting a suggested song. Use `www.hitstergame.com/nl/99999` to try a card with no details.
 - Set `ONLINE_LOOKUP=false` to use only saved metadata and your own links. While the app is stopped you can add entries to `cards.json` in its state directory. Use one JSON object keyed by normalized card identifiers. Here is a fictional example.
@@ -269,6 +325,10 @@ node tests/rounds-browser.mjs
 BROWSER=webkit node tests/rounds-browser.mjs
 node tests/layout-browser.mjs
 BROWSER=webkit node tests/layout-browser.mjs
+node tests/games-browser.mjs
+BROWSER=webkit node tests/games-browser.mjs
+node tests/turntable-browser.mjs
+node tests/playlists-browser.mjs
 docker compose build player
 docker compose -p spinroom-check -f compose.yaml -f tests/isolated.yaml run --rm --no-deps -T player node --input-type=module - < tests/container.mjs
 ```

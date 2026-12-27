@@ -21,6 +21,7 @@ import { api, message, type Room, type Track, type Result } from "./api";
 import { Modal, ErrorNote, ChangePin } from "./dialogs";
 import { Mark } from "./art";
 import { Auditions, AuditionBar, Listen } from "./audition";
+import { PlaylistPanel, PlaylistProgress, type LibraryJob } from "./playlists";
 import { PackPanel } from "./packs";
 import "./library.css";
 
@@ -43,6 +44,7 @@ type DateMatch = {
   alternatives?: number[];
 };
 type Card = {
+  lists?: string[];
   date?: DateMatch;
   proposed?: DateMatch;
   key: string;
@@ -56,20 +58,11 @@ type Card = {
   reason?: string;
   suggestions: (Recording & { reason: string })[];
 };
-type Job = {
-  scope: string;
-  done: number;
-  total: number;
-  running: boolean;
-  waiting: string;
-  paused: boolean;
-  deck: string;
-};
 type Snapshot = {
-  decks: { id: string; name: string; count: number }[];
+  decks: { id: string; name: string; count: number; playlist?: boolean }[];
   version: number;
   full: boolean;
-  job: Job | null;
+  job: LibraryJob | null;
   rows: Card[];
 };
 type Choice = Recording & { index?: number; token?: string };
@@ -755,9 +748,21 @@ function YearPanel({
             conflicting dates against the printed card. An approved year always
             wins.
           </p>
-          {rows.some((row) =>
-            /SongSeeker|Primera|Top 2000/.test(row.date?.source ?? ""),
-          ) ? (
+          {rows.some((row) => row.date?.source === "Top 2000 (2026)") ? (
+            <small>
+              Year suggestions include the{" "}
+              <a
+                href="https://top2000database.wordpress.com/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Top 2000 database
+              </a>
+              . A single and its album may have different dates.
+            </small>
+          ) : rows.some((row) =>
+              /SongSeeker|Primera|Top 2000/.test(row.date?.source ?? ""),
+            ) ? (
             <small>
               Sources include{" "}
               <a
@@ -796,9 +801,9 @@ function YearPanel({
           ) : (
             <small>
               Changing the last scored card’s year before the next deal also
-              rechecks its placement once. Use Packs → Sync to Roon to look up
-              missing release dates. A reissue may have a later year than the
-              printed card.
+              rechecks its placement once. Use Packs → Sync to Roon or Playlists
+              → Sync playlists to look up missing release dates. A reissue may
+              have a later year than the printed card.
             </small>
           )}
         </div>
@@ -915,6 +920,11 @@ function LibraryContent({ room, back }: LibraryProps) {
   const [packs, setPacks] = useState(
     !room.onDevice && new URLSearchParams(location.search).has("packs"),
   );
+  const [playlists, setPlaylists] = useState(
+    !room.onDevice && new URLSearchParams(location.search).has("playlists"),
+  );
+  const [visitedLists, visitLists] = useState(playlists);
+  const sources = packs || playlists;
   // Keep the draft and filters mounted while comparing recordings and years.
   const [visitedPacks, setVisitedPacks] = useState(packs);
   useEffect(() => {
@@ -953,7 +963,11 @@ function LibraryContent({ room, back }: LibraryProps) {
           setDeck((current) =>
             data.decks.some((d) => d.id === current) ? current : "",
           );
-        delay = data.job?.running ? 2200 : 12000;
+        delay = data.job?.running
+          ? data.job.scope === "playlists" && !data.job.waiting
+            ? 1200
+            : 2200
+          : 12000;
         const changes = new Map(data.rows.map((row) => [row.key, row]));
         setSnapshot((prev) =>
           !prev || data.full
@@ -1036,7 +1050,9 @@ function LibraryContent({ room, back }: LibraryProps) {
       setBusy(false);
     }
   }
-  const rows = (snapshot?.rows || []).filter((r) => !deck || r.deck === deck);
+  const rows = (snapshot?.rows || []).filter(
+    (r) => !deck || r.deck === deck || r.lists?.includes(deck),
+  );
   const counts = {
     all: rows.length,
     matched: 0,
@@ -1050,7 +1066,7 @@ function LibraryContent({ room, back }: LibraryProps) {
   const ready = counts.matched + counts.manual;
   const eligible =
     scope === "all"
-      ? counts.all - counts.manual
+      ? rows.filter((r) => !r.lists && r.status !== "manual").length
       : counts.unchecked +
         counts.error +
         (scope === "retry" ? counts.review + counts.missing : 0);
@@ -1108,19 +1124,27 @@ function LibraryContent({ room, back }: LibraryProps) {
               Card library
             </div>
             <h1>
-              {packs ? "Your packs" : years ? "Card years" : "Match cards"}
+              {playlists
+                ? "Roon playlists"
+                : packs
+                  ? "Your packs"
+                  : years
+                    ? "Card years"
+                    : "Match cards"}
             </h1>
             <p>
-              {packs
-                ? "Select the packs you own. Save them now or start a sync."
-                : years
-                  ? "Review release years independently of your Roon recordings."
-                  : "Check recordings, review close results and correct any card before you play."}
+              {playlists
+                ? "Choose playlists from your connected Roon server. Sync imports songs and suggests years."
+                : packs
+                  ? "Select the packs you own. Save them now or start a sync."
+                  : years
+                    ? "Review release years independently of your Roon recordings."
+                    : "Check recordings, review close results and correct any card before you play."}
             </p>
           </div>
-          {!packs && (
+          {!sources && (
             <label>
-              Edition
+              Source
               <select
                 value={deck}
                 onChange={(e) => {
@@ -1131,7 +1155,7 @@ function LibraryContent({ room, back }: LibraryProps) {
                 <option value="">All editions</option>
                 {snapshot?.decks.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.id} · {d.name} ({d.count})
+                    {d.playlist ? "Roon" : d.id} · {d.name} ({d.count})
                   </option>
                 ))}
               </select>
@@ -1144,6 +1168,7 @@ function LibraryContent({ room, back }: LibraryProps) {
               aria-pressed={packs}
               onClick={() => {
                 setPacks(true);
+                setPlaylists(false);
                 window.history.replaceState(
                   null,
                   "",
@@ -1154,9 +1179,25 @@ function LibraryContent({ room, back }: LibraryProps) {
               Packs
             </button>
             <button
-              aria-pressed={!packs && !years}
+              aria-pressed={playlists}
               onClick={() => {
                 setPacks(false);
+                setPlaylists(true);
+                visitLists(true);
+                window.history.replaceState(
+                  null,
+                  "",
+                  "/?admin=1&panel=matches&playlists=1",
+                );
+              }}
+            >
+              Playlists
+            </button>
+            <button
+              aria-pressed={!sources && !years}
+              onClick={() => {
+                setPacks(false);
+                setPlaylists(false);
                 setYears(false);
                 window.history.replaceState(
                   null,
@@ -1168,9 +1209,10 @@ function LibraryContent({ room, back }: LibraryProps) {
               Recordings
             </button>
             <button
-              aria-pressed={!packs && years}
+              aria-pressed={!sources && years}
               onClick={() => {
                 setPacks(false);
+                setPlaylists(false);
                 setYears(true);
                 window.history.replaceState(
                   null,
@@ -1183,7 +1225,7 @@ function LibraryContent({ room, back }: LibraryProps) {
             </button>
           </div>
         )}
-        {((!years && !packs) || room.audition) && <AuditionBar />}
+        {((!years && !sources) || room.audition) && <AuditionBar />}
         {(packs || visitedPacks) && (
           <div hidden={!packs}>
             <ErrorNote text={error} />
@@ -1197,10 +1239,45 @@ function LibraryContent({ room, back }: LibraryProps) {
             />
           </div>
         )}
-        {packs ? null : snapshot && !snapshot.decks.length ? (
+        {visitedLists && (
+          <div hidden={!playlists}>
+            <ErrorNote text={error} />
+            <PlaylistPanel
+              rows={snapshot?.rows || []}
+              job={job}
+              reload={() => {
+                since.current = undefined;
+                reload((n) => n + 1);
+              }}
+              review={(id) => {
+                setDeck(id);
+                setYears(true);
+                setPlaylists(false);
+                setPacks(false);
+                setPage(0);
+                window.history.replaceState(
+                  null,
+                  "",
+                  "/?admin=1&panel=matches&years=1",
+                );
+              }}
+            />
+          </div>
+        )}
+        {!playlists &&
+          job?.scope === "playlists" &&
+          (job.running || job.paused) && (
+            <PlaylistProgress
+              run={job}
+              dated={
+                snapshot?.rows.filter((r) => r.lists && r.date).length ?? 0
+              }
+            />
+          )}
+        {sources ? null : snapshot && !snapshot.decks.length ? (
           <section className="packEmpty">
             <h2>Which packs do you own?</h2>
-            <p>Select packs to find songs and years in your library.</p>
+            <p>Enable packs or sync Roon playlists to add songs and years.</p>
             {room.onDevice ? (
               <p>Choose packs in the home room.</p>
             ) : (
@@ -1246,21 +1323,25 @@ function LibraryContent({ room, back }: LibraryProps) {
                       />
                     </div>
                     <small>
-                      {job?.running || job?.paused
-                        ? (job.paused ? "Paused" : "Checking") +
-                          " · " +
-                          (job.deck || "All editions") +
-                          " · " +
-                          job.done +
-                          " / " +
-                          job.total +
-                          (job.waiting ? " · " + job.waiting : "")
-                        : job
-                          ? "Check complete · " + job.done + " cards processed"
-                          : "Checks run while Roon is idle. Saved choices stay in place."}
+                      {job?.scope === "playlists"
+                        ? "Use Playlists to manage Roon sync."
+                        : job?.running || job?.paused
+                          ? (job.paused ? "Paused" : "Checking") +
+                            " · " +
+                            (job.deck || "All editions") +
+                            " · " +
+                            job.done +
+                            " / " +
+                            job.total +
+                            (job.waiting ? " · " + job.waiting : "")
+                          : job
+                            ? "Check complete · " +
+                              job.done +
+                              " cards processed"
+                            : "Checks run while Roon is idle. Saved choices stay in place."}
                     </small>
                   </div>
-                  {!room.onDevice && (
+                  {!room.onDevice && !deck.startsWith("Roon/") && (
                     <div className="libRun">
                       {!job?.running && (
                         <select

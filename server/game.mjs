@@ -1,5 +1,6 @@
+import { extendedRules, special } from "./modes.mjs";
 import { check, plain } from "./util.mjs";
-import { sameRecording } from "./cards.mjs";
+import { sameRecording, words } from "./cards.mjs";
 
 // Zero means the whole song. Null extra time follows the initial interval.
 const intervals = [5, 10, 15, 20, 30, 45, 60, 0];
@@ -32,6 +33,8 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
   if (djs !== undefined) game.djs = roster(djs, "DJ");
   if (rules !== undefined) {
     check(rules && typeof rules === "object", "Choose your game rules.");
+    const options = extendedRules(game, rules);
+    if (special(rules.style)) return { ...game, rules: options };
     const {
       style,
       reveal,
@@ -42,8 +45,12 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       redraw = true,
       answerSeconds = 10,
       shared = false,
+      oneBuzz = shared,
       voting = true,
       paper = false,
+      challenges = false,
+      tokens = false,
+      completeOnly = false,
     } = rules;
     check(["classic", "timeline", "buzz"].includes(style), "Choose a game.");
     check(
@@ -55,15 +62,32 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       "Choose a target of 2–50.",
     );
     check(
-      [guard, pass, letters, redraw, shared, voting, paper].every(
-        (flag) => typeof flag === "boolean",
-      ),
+      [
+        guard,
+        pass,
+        letters,
+        redraw,
+        shared,
+        oneBuzz,
+        voting,
+        paper,
+        challenges,
+        tokens,
+        completeOnly,
+      ].every((flag) => typeof flag === "boolean"),
       "Check your game options.",
     );
     if (style === "timeline" || pass)
       check(names.length, "Add at least one team.");
     if (style === "buzz" || reveal === "opponents")
       check(names.length >= 2, "Add at least two teams or players.");
+    if (style === "timeline" && challenges) {
+      check(names.length >= 2, "Add at least two teams for challenges.");
+      check(
+        reveal === "together",
+        "Keep answers hidden when challenges are enabled.",
+      );
+    }
     const buzz = style === "buzz";
     if (buzz)
       check(
@@ -79,6 +103,7 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       "Choose separate phones for opponent answers.",
     );
     game.rules = {
+      ...options,
       style,
       reveal,
       target,
@@ -86,8 +111,23 @@ export function gameSettings({ teams, djs, rotate, duration, extra, rules }) {
       pass,
       letters: letters && !buzz,
       redraw,
-      ...(buzz ? { answerSeconds, shared, voting: !shared && voting } : {}),
-      ...(style === "timeline" ? { paper } : {}),
+      ...(completeOnly ? { completeOnly } : {}),
+      ...(buzz
+        ? {
+            answerSeconds,
+            shared,
+            voting: !shared && voting,
+            // Without an explicit preference, the default follows the phone setup.
+            ...(rules.oneBuzz !== undefined ? { oneBuzz } : {}),
+          }
+        : {}),
+      ...(style === "timeline"
+        ? {
+            paper,
+            ...(challenges ? { challenges } : {}),
+            ...(tokens ? { tokens } : {}),
+          }
+        : {}),
     };
   }
   return game;
@@ -132,7 +172,10 @@ export class CardClock {
   close({ transportOnly = false } = {}) {
     this.stop();
     clearTimeout(this.startup);
-    if (!transportOnly) clearTimeout(this.card.turn?.contest?.timer);
+    if (!transportOnly) {
+      clearTimeout(this.card.turn?.contest?.timer);
+      clearTimeout(this.card.turn?.challenge?.timer);
+    }
     this.closed = true;
     this.pauseRequested = false;
   }
@@ -152,6 +195,34 @@ export class CardClock {
         this.itemId === status.itemId)
     );
   }
+  // A failed confirmation never grants automatic transport control. On an
+  // explicit host tap, recheck the original zone and the item at the timeout.
+  recovery(status) {
+    const seen = this.failedStart;
+    if (
+      !seen ||
+      !this.room.table.buzzGame ||
+      this.room.card !== this.card ||
+      this.card.turn.result
+    )
+      return;
+    if (
+      status.zone &&
+      this.sameOutput(status) &&
+      seen.outputKey === status.outputKey &&
+      status.state === "playing" &&
+      seen.itemId === status.itemId &&
+      seen.artist === status.now?.artist &&
+      seen.imageKey &&
+      seen.imageKey === this.card.imageKey &&
+      seen.imageKey === status.imageKey &&
+      seen.title &&
+      seen.title === status.now?.title &&
+      words(seen.title) === words(this.card.title)
+    )
+      return "pause";
+    return "reveal";
+  }
   sync() {
     if (!this.current || this.room.selecting) return;
     const status = this.room.player.status();
@@ -164,6 +235,9 @@ export class CardClock {
       // Changing the recording invalidates the transport, but the phone
       // that buzzed still needs its independent answer deadline.
       this.close({ transportOnly: true });
+      if (this.room.table?.session?.isSale && !this.card.turn?.result)
+        this.room.table.session.void();
+      this.room.table?.tools?.refund(this.card);
       return;
     }
     if (!matches || status.state !== "playing") {
@@ -178,7 +252,16 @@ export class CardClock {
       if (!this.confirmed && !this.startup) {
         this.startup = setTimeout(() => {
           if (!this.current || this.confirmed) return;
-          this.close();
+          const live = this.room.player.status();
+          this.failedStart = {
+            outputKey: live.outputKey,
+            itemId: live.itemId,
+            imageKey: live.imageKey,
+            title: live.now?.title,
+            artist: live.now?.artist,
+          };
+          this.close({ transportOnly: true });
+          this.room.table?.tools?.refund(this.card);
           this.issue =
             "Roon couldn’t confirm this recording. Check playback in Roon.";
           this.room.changed();
@@ -189,6 +272,9 @@ export class CardClock {
     if (!this.confirmed) {
       this.confirmed = true;
       this.itemId = status.itemId;
+      // Use the confirmed performer line for this answer only. Keep the
+      // complete playlist credits for transport checks and future draws.
+      if (this.card.fromPlaylist) this.card.artist = status.now.artist;
       clearTimeout(this.startup);
       this.issue = "";
     }
@@ -207,7 +293,14 @@ export class CardClock {
     }
     // Transport events can arrive while a buzzer pause is still in flight.
     // A held or settled turn must never restart the listening deadline.
-    if (this.holding || this.card.turn?.buzz || this.card.turn?.result) {
+    if (
+      (this.room.table?.session && !this.room.table.session.listening) ||
+      this.holding ||
+      this.card.turn?.buzz ||
+      this.card.turn?.songCheck ||
+      this.card.turn?.challenge ||
+      this.card.turn?.result
+    ) {
       this.stop();
       return;
     }
@@ -236,6 +329,7 @@ export class CardClock {
       return this.pause();
   }
   expire() {
+    this.overrun = this.since == null ? 0 : Date.now() - this.since - this.left;
     this.stop();
     if (!this.current || this.room.selecting) return;
     const status = this.room.player.status();
@@ -245,7 +339,25 @@ export class CardClock {
       return;
     }
     this.expired = true;
-    if (!this.pending) void this.pause();
+    const session = this.room.table?.session;
+    if (!this.pending) {
+      // A late pause or a seek beyond the bid invalidates this auction.
+      // Compare both the server deadline and Roon's latest play position.
+      const late = this.overrun || 0,
+        requestedAt = Date.now();
+      void this.pause().then(() => {
+        if (session && session === this.room.table?.session && this.current) {
+          if (
+            session.isSale &&
+            (late + Date.now() - requestedAt > 350 ||
+              this.room.player.status().now?.position >
+                3 + (session.price || 0) + 1)
+          )
+            session.broken = true;
+          session.expired(this);
+        }
+      });
+    }
   }
   async pause() {
     this.pending = true;
@@ -270,7 +382,9 @@ export class CardClock {
       active,
       timer: {
         seconds: this.seconds,
-        extra: this.room.game.extra ?? this.card.initial,
+        extra:
+          this.room.game.extra ??
+          (this.card.turn?.wager ? this.room.game.duration : this.card.initial),
         remainingMs: this.remaining(),
         running: this.since !== null,
         starting,
@@ -278,17 +392,28 @@ export class CardClock {
         purchases: this.purchases,
         canBuy:
           active &&
+          !this.room.table?.session &&
+          (!this.card.turn?.wager || this.card.turn.betCall) &&
           !this.card.turn?.buzz &&
           !this.card.turn?.attempt &&
+          !this.card.turn?.songCheck &&
+          !this.card.turn?.challenge &&
           this.expired &&
           status.state === "paused" &&
           !this.pending,
         issue: this.issue,
+        recovery: this.recovery(status),
       },
     };
   }
   async control(action) {
     const status = this.room.player.status();
+    if (
+      action === "pause" &&
+      !this.pending &&
+      this.recovery(status) === "pause"
+    )
+      return this.pause();
     check(
       this.current && !this.pending,
       "This card has changed. Try again.",
@@ -302,7 +427,13 @@ export class CardClock {
     }
     check(this.matches(status), "That card is no longer playing.", 409);
     if (action === "pause") return this.pause();
-    check(!this.expired, "Buy extra time to continue this card.", 409);
+    check(
+      !this.card.turn?.challenge,
+      "Listening ends when the challenge starts.",
+      409,
+    );
+    check(!this.card.turn?.songCheck, "Listening ends at the reveal.", 409);
+    check(!this.expired, "Add extra time to continue this card.", 409);
     await this.resume();
   }
   async resume(extra) {
@@ -337,7 +468,9 @@ export class CardClock {
       "This listening interval has changed. Check the timer.",
       409,
     );
-    const seconds = this.room.game.extra ?? this.card.initial;
+    const seconds =
+      this.room.game.extra ??
+      (this.card.turn?.wager ? this.room.game.duration : this.card.initial);
     // Resume the same recording, never search again or restart the track.
     await this.resume(seconds);
   }

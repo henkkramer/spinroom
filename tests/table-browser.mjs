@@ -77,15 +77,17 @@ try {
     await click(host, "Game settings");
   };
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Timeline");
   await host.getByLabel("Reveal answers").selectOption("opponents");
-  await host
-    .getByRole("switch", { name: "One-letter hints for tokens" })
-    .click();
+  await host.getByRole("switch", { name: "Free one-letter hints" }).click();
+  await click(host, "People");
   for (const [i, name] of ["Blue", "Gold"].entries()) {
     await click(host, "Add team");
     await host.getByLabel("Team " + (i + 1), { exact: true }).fill(name);
+    await click(host, "Rules");
     await host.getByLabel("Starter year " + (i + 1)).fill("1980");
+    await click(host, "People");
   }
   for (const [i, name] of ["Kim", "Alex", "Jo"].entries()) {
     await click(host, "Add DJ");
@@ -93,6 +95,7 @@ try {
   }
   await host.getByLabel("Starting DJ").selectOption("Alex");
   await shot(host, "game-setup");
+  await click(host, "Rules");
   await click(host, "Save game settings");
   await click(host, "Host only");
   await click(blue, "Join Blue");
@@ -182,6 +185,7 @@ try {
   await checkDj(screen, "Jo", "Kim");
   await teamLabel(gold, "Up next", "Gold");
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Classic");
   await host.getByLabel("Reveal answers").selectOption("opponents");
   await host.getByText(/Start a new game and clear/).click();
@@ -234,6 +238,7 @@ try {
 
   // Standard guarded Classic still waits for each playing phone exactly once.
   await gameSettings();
+  await click(host, "Rules");
   await host.getByLabel("Reveal answers").selectOption("private");
   await click(host, "Save game settings");
   await deal(gold, "90002");
@@ -259,6 +264,7 @@ try {
   await click(host, "End turn");
   await secondGold.close();
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Buzzer");
   assert.equal(await host.getByLabel("Answer time").inputValue(), "10");
   await host.getByLabel("Answer time").selectOption("5");
@@ -295,11 +301,12 @@ try {
     .waitFor({ timeout: 9000 });
   await shot(blue, "confirm");
   for (const phone of [host, teammate, gold, screen]) {
-    assert.equal(await button(phone, "Yes").count(), 0);
+    if (phone === screen) assert.equal(await button(phone, "Yes").count(), 0);
+    else await button(phone, "Yes").waitFor();
     assert(!(await phone.locator("body").innerText()).includes("Bad Guy"));
   }
   assert(await button(host, "Play").isDisabled());
-  await click(blue, "Yes");
+  await click(gold, "Yes");
   await text(blue, "Bad Guy");
   for (const phone of [host, teammate, gold, screen])
     assert(!(await phone.locator("body").innerText()).includes("Bad Guy"));
@@ -335,7 +342,7 @@ try {
   await teammate.reload();
   await text(teammate, "Answer provided on time?");
   await shot(teammate, "sleeve-timeout");
-  await click(teammate, "No");
+  await click(host, "No");
   await button(teammate, "Out this song").waitFor();
   await button(blue, "Out this song").waitFor();
   for (const p of [host, blue, teammate, gold, screen])
@@ -345,7 +352,19 @@ try {
   await click(gold, "Incorrect");
   await text(teammate, "No point this turn");
   await gameSettings();
+  await click(host, "Game");
   await click(host, "Timeline");
+  assert.equal(
+    await host.getByLabel("Reveal answers").inputValue(),
+    "opponents",
+  );
+  assert.equal(
+    await host
+      .getByRole("switch", { name: "Free one-letter hints" })
+      .getAttribute("aria-checked"),
+    "true",
+  );
+  assert.equal(await host.getByLabel("Starter year 1").inputValue(), "");
   await host.getByRole("switch", { name: "Pass one phone around" }).click();
   await host.getByText(/Start a new game and clear/).click();
   await click(host, "Start new game");
