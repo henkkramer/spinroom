@@ -68,7 +68,7 @@ The dot under the device is green when Roon is connected. Tap the team name at t
 
 Open **Card player → Spinroom → Game settings**. Choose **People → Game → Rules**. The room shares teams and DJs across games. Each game remembers its own rules and timers.
 
-Alongside Classic, Timeline and Buzzer, try **Close Call**, **Title Bluff**, **Beat the Clock**, **Seconds for Sale**, **Risk the Stack** or **Secret Selectors**. See the [game night guide](docs/spinroom-play-guide.md) for private voting, paper play, generation piles, team tokens, corrections and the afterparty queue.
+Alongside Classic, Timeline and Buzzer, try **Close Call**, **Title Bluff**, **Beat the Clock**, **Seconds for Sale**, **Risk the Stack** or **Secret Selectors**. Beat the Clock pauses for a ten-second answer after each buzz and saves every completed score on your server. Only private hosts can browse the leaderboard and its playlist and deck names. Risk the Stack lets teams keep risking points until they bank or miss, over as many rounds as you choose. See the [game night guide](docs/spinroom-play-guide.md) for private voting, paper play, generation piles, team tokens, corrections and the afterparty queue.
 
 ## Team turns and timed cards
 

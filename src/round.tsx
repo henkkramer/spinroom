@@ -815,7 +815,7 @@ export function Guess({ room, pending, send }: Props) {
   );
 }
 
-function DecisionButtons({
+export function DecisionButtons({
   confirm,
   delay,
   pending,

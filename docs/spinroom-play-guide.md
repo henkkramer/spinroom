@@ -16,12 +16,15 @@ Open **Spinroom → Table tools** for recovery and special actions. The TV can b
 
 ### Beat the Clock
 
-**Try first** — Choose Earn time, Easy and Both. Draw, say the artist and title and tap the record. Check the credits and mark Correct. You get one point and five seconds. The total can exceed a minute. Try waiting for the chorus on the next song.
+**Try first** — Choose Earn time, Easy and Both. Tap **Buzz!** when you recognise the song. The music and shared clock pause. Say the artist and title within ten seconds, flip the record and check the credits. A correct answer earns one point and five seconds on Easy. The total can exceed a minute.
 
+- At zero on the answer clock, Spinroom asks **Answer provided on time?** Yes reveals the credits for checking. No ends that card with zero points and no bonus. Start the next song with the listening time you had left when you buzzed.
 - Fixed time lasts 1, 3 or 5 minutes. Earn time starts with 60 seconds. Hard adds 1 second per hit, Medium adds 3 and Easy adds 5.
-- Choose title, artist or both independently. A miss adds nothing. Use one collective pass per run. It keeps the time already spent off the clock.
-- Loading, buffering and checking are free. The first accepted tap locks the answer. A tap after zero cannot restart the run. With **Pass the final word**, pass the phone or let the named caller lock each card.
-- The previous best is specific to the group, clock and answer level. Fixed time also compares the pace at the same listening time. The stored record contains scores and times without a track list.
+- Choose Title, Artist or Both. With a single credit, check the large text. The smaller line is for reference. With Both you need both credits. A miss adds nothing.
+- Loading, buffering and checking are free. Use one collective pass per run. It keeps the time already spent off the clock.
+- **Pass the final word** rotates the caller after each card in the order listed in People. Everyone can help, but only the caller buzzes, gives the final answer and flips. Pass a shared phone to that person. Everyone plays for the same score.
+- Enter a team name in Rules or leave it blank to use the names in People. The previous best compares runs with the same team, clock and answer rules. Fixed time also compares your pace with that run.
+- In the host’s **Game menu → All-time high scores**, filter completed runs by clock, duration or bonus, and answer. Each new entry includes the date and the playlists or decks actually used. Earlier saved bests show where details were unavailable.
 
 ### Close Call
 
@@ -45,9 +48,11 @@ A changed recording or a detected overrun voids the auction. The app measures co
 
 ### Risk the Stack
 
-Call the decade, then bank 1 point or risk another card. Two correct decades bank 3 and a third banks 6 automatically. A wrong call loses the unbanked stack. **Change the third card** asks for the artist and title at the final step. The host can correct a disputed year before the team banks or continues.
+Name the decade. A hit adds 1 point to the stack. Choose **Bank** to keep it and end the turn, or **Risk it** to continue. Each hit adds one more point than the last, bringing the stack to 1, 3, 6, 10, 15, 21 and so on. Keep going as long as you like. A miss loses the entire unbanked stack. Previously banked points are safe.
 
-Everyone gets three turns. Tied leaders play one extra stack each. The recap includes the biggest loss and the best successful gamble.
+**Change every third card** asks for the artist and title on cards 3, 6, 9 and so on in each stack. The host can correct a disputed year before the team banks or continues.
+
+Set the number of rounds in Rules. The default is three. Each team gets one turn per round, however many songs it risks. The highest banked total wins. Tied leaders play one extra stack each and share the win if still tied. The recap includes the biggest loss and the best successful gamble.
 
 ### Secret Selectors
 

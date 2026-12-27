@@ -1,4 +1,4 @@
-import { modes } from "./modes";
+import { clockCredits, clockQuestion, modes } from "./modes";
 import { PartyInfo, Results, phaseName } from "./party";
 import type { CSSProperties } from "react";
 import {
@@ -37,7 +37,8 @@ const pad = (seconds: number) => String(seconds).padStart(2, "0");
 function Vinyl({ room }: { room?: Room }) {
   const b = room?.board,
     timer = b?.result === "redraw" ? undefined : room?.timer;
-  const c = b?.contest;
+  const answer = clockQuestion(b?.session);
+  const c = b?.contest ?? answer;
   const trial = b?.challenge && !b.released ? b.challenge : undefined;
   const question =
     c && ["answer", "confirm", "private", "check"].includes(c.phase)
@@ -49,13 +50,17 @@ function Vinyl({ room }: { room?: Room }) {
     : question
       ? question.phase === "answer"
       : !!timer?.running;
-  const seconds =
-    b?.session?.bank != null
+  const seconds = answer
+    ? answer.seconds
+    : b?.session?.bank != null
       ? Math.max(b.session.bank / 1000, b.session.totalMs! / 1000)
       : (source?.seconds ?? room?.game?.duration);
   const remaining = useClock(
-    source,
-    b?.session?.bank ?? source?.remainingMs ?? (seconds ?? 0) * 1000,
+    answer ? b?.session : source,
+    answer?.remainingMs ??
+      b?.session?.bank ??
+      source?.remainingMs ??
+      (seconds ?? 0) * 1000,
     running,
   );
   const fraction = seconds
@@ -204,13 +209,15 @@ function Standing({ room, b, rules }: { room: Room; b: Board; rules: Rules }) {
     <section className="tvStandings" aria-label="Teams">
       <div className="tvUnit">
         <Trophy />
-        {b.session
-          ? "Points"
-          : rules.coop
-            ? b.tools?.lives + " lives"
-            : classic
-              ? "Turn order"
-              : "First to " + rules.target + (buzz ? " points" : " cards")}
+        {rules.style === "stack"
+          ? "Banked points"
+          : b.session
+            ? "Points"
+            : rules.coop
+              ? b.tools?.lives + " lives"
+              : classic
+                ? "Turn order"
+                : "First to " + rules.target + (buzz ? " points" : " cards")}
       </div>
       <div
         className="tvTeams"
@@ -473,20 +480,21 @@ export function Scoreboard({
     rules = active?.game?.rules ?? initialRules;
   const mode = modes[rules.style][0];
   const rows = rules.coop ? 1 : Math.ceil((b?.scores.length ?? 0) / 4);
+  const credits = b?.answer && clockCredits(rules, b.answer);
   const { title, cue, help, detail } =
     active && b
       ? b.session
         ? {
             title:
-              b.answer?.title ??
+              credits?.primary ??
               (b.winner ? "Game over" : phaseName(b.session)),
             cue: b.winner
               ? rules.style === "clock"
                 ? "Time’s up"
                 : b.winner + " wins"
               : phaseName(b.session),
-            help: b.answer
-              ? [b.answer.artist, b.answer.year].filter(Boolean).join(" · ")
+            help: credits
+              ? [credits.secondary, credits.year].filter(Boolean).join(" · ")
               : b.session.phase === "ready"
                 ? modes[rules.style][3]
                 : "",
@@ -559,7 +567,9 @@ export function Scoreboard({
             >
               {title}
             </h1>
-            <p>{help}</p>
+            <p className={credits?.single ? "creditSubtitle" : undefined}>
+              {help}
+            </p>
             {active && b?.session && (
               <>
                 <PartyInfo room={active} />

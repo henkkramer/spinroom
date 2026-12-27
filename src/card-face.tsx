@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Mark } from "./art";
 import { clock, type Answer, type Room } from "./api";
+import { clockCredits, clockQuestion } from "./modes";
 const eq = [
   3, 5, 8, 13, 16, 10, 7, 9, 13, 22, 17, 14, 9, 5, 8, 13, 18, 14, 21, 23, 11, 8,
   5, 9, 13, 10, 6, 5, 8, 12, 17, 19, 15, 12, 7, 4, 9, 12, 9, 4, 6, 8, 4, 3,
@@ -36,14 +37,15 @@ export function CardFace({
   const touch = useRef<{ x: number; y: number; action: string } | null>(null);
   const board = room.board!;
   const timer = room.timer;
-  const c = board.contest;
+  const c = board.contest ?? clockQuestion(board.session);
+  const credits = song && clockCredits(room.game?.rules, song);
   const phase = c?.phase;
   const challenge =
     board.challenge && !board.released ? board.challenge : undefined;
   const asking = phase === "answer" || phase === "confirm" || !!challenge;
   const buzz = room.game?.rules?.style === "buzz";
   const remaining = useClock(
-    challenge ?? (asking ? c : timer),
+    challenge ?? (asking ? (board.contest ?? board.session) : timer),
     challenge?.remainingMs ??
       (asking ? c?.remainingMs : timer?.remainingMs) ??
       0,
@@ -103,8 +105,10 @@ export function CardFace({
       className={"cardFace" + (song ? " flipped" : "")}
       aria-pressed={!!song}
       aria-description={
-        song
-          ? [song.title, song.artist, song.year].filter(Boolean).join(" · ")
+        credits
+          ? [credits.primary, credits.secondary, credits.year]
+              .filter(Boolean)
+              .join(" · ")
           : undefined
       }
       disabled={!flip || pending}
@@ -141,7 +145,7 @@ export function CardFace({
         if (start.action === action && !pending) flip?.();
       }}
     >
-      {!song ? (
+      {!song || !credits ? (
         <div className="front" key="front">
           <div className="discArea">
             <div className="vinylDisc">
@@ -252,13 +256,15 @@ export function CardFace({
               <span>Side B</span>
             )}
           </span>
-          <strong className={song.title.length > 20 ? "longTitle" : ""}>
-            {song.title}
+          <strong className={credits.primary.length > 20 ? "longTitle" : ""}>
+            {credits.primary}
           </strong>
-          <span className="artist">{song.artist}</span>
-          {song.year && room.game?.rules?.style !== "classic" && (
+          <span className={credits.single ? "creditSubtitle" : "artist"}>
+            {credits.secondary}
+          </span>
+          {credits.year && (
             <b className="date">
-              {song.year}
+              {credits.year}
               {!song.verified && <small> suggested</small>}
             </b>
           )}

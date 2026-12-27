@@ -107,6 +107,12 @@ test("shared clock locks once, carries earned seconds, rotates and refuses late 
     move("lock", {}, a),
   ]);
   assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal(tv().session.phase, "speaking");
+  assert.equal(room.player.state, "paused");
+  assert(!tv().answer && !tv().released);
+  await assert.rejects(move("mark", { correct: true }, a));
+  await assert.rejects(move("answer", {}, b));
+  await move("answer", {}, a);
   assert.equal(tv().answer.title, "Waterloo");
   await move("mark", { correct: true }, a);
   await assert.rejects(move("mark", { correct: true }, a));
@@ -249,6 +255,10 @@ test("Risk the Stack permits the seated team only, rescoring and banking once", 
   await scan(4);
   await move("guess", {}, a);
   await move("mark", { correct: true }, a);
+  assert.equal(s.atRisk, 6);
+  assert.equal(s.phase, "bank");
+  assert.equal(tv().scores[0].count, 0);
+  await move("bank", {}, a);
   assert.equal(tv().scores[0].count, 6);
   assert.equal(s.current, "B");
   await scan();
@@ -688,10 +698,281 @@ test("A clock record belongs to the group, level and duration, without title his
   await scan();
   room.clock.left = 130000;
   await move("lock");
+  await move("answer");
   await move("mark", { correct: true });
   await scan(2);
   await expire();
   await room.run({ host: true }, "rematch", { round: room.card.round });
   assert.equal(state().session.best, 1);
   assert(state().session.pace[0] >= 50000);
+  // Retain a pace trace when a rematch ties the best score.
+  await scan();
+  await move("lock");
+  await move("answer");
+  await move("mark", { correct: true });
+  await scan(2);
+  await expire();
+  await room.run({ host: true }, "rematch", { round: room.card.round });
+  assert.equal(state().session.pace.length, 1);
+});
+
+test("Clock freezes the exact listening time, keeps the answer secret and confirms a spoken answer once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
+  const { room, host, a, b, send, scan, move, state, tv, s } = await setup(
+    t,
+    "clock",
+    { clockMode: "fixed", credits: "title" },
+  );
+  await scan();
+  t.mock.timers.tick(1675);
+  await assert.rejects(move("answer", {}, a));
+  await move("lock", {}, a);
+  assert.equal(s.remaining, 58325);
+  assert.equal(tv().session.remainingMs, 10000);
+  assert.equal(tv().session.bank, 58325);
+  assert.equal(room.player.state, "paused");
+  await assert.rejects(send("control", { action: "play" }));
+  await assert.rejects(move("pass"));
+  t.mock.timers.tick(9999);
+  assert.equal(state().session.remainingMs, 1);
+  assert.equal(tv().session.bank, 58325);
+  await assert.rejects(move("answer", { onTime: true }, a));
+  t.mock.timers.tick(1);
+  assert.equal(s.phase, "confirm");
+  for (const board of [state(host), state(a), state(b), tv()]) {
+    assert(!board.answer && !board.released);
+    assert.doesNotMatch(JSON.stringify(board), /Waterloo|ABBA/);
+  }
+  await assert.rejects(move("answer", {}, a));
+  await assert.rejects(move("answer", { onTime: "yes" }, a));
+  await move("answer", { onTime: true }, b);
+  assert.equal(tv().answer.title, "Waterloo");
+  assert.equal(tv().session.phase, "checking");
+  assert.equal(tv().scores[0].count, 0);
+  await assert.rejects(move("mark", { correct: true }, a));
+  t.mock.timers.tick(15000);
+  await move("mark", { correct: true }, a);
+  assert.equal(s.remaining, 58325);
+  assert.equal(tv().scores[0].count, 1);
+  await scan(2);
+  assert.equal(room.clock.remaining(), 58325);
+  t.mock.timers.tick(425);
+  await move("lock");
+  t.mock.timers.tick(11000);
+  await move("answer", { onTime: false }, b);
+  assert.equal(tv().session.phase, "result");
+  assert.equal(tv().scores[0].count, 1);
+  assert.equal(tv().session.bank, 57900);
+  assert.equal(tv().answer.title, "Bad Guy");
+  assert.equal(room.player.state, "paused");
+  await assert.rejects(move("mark", { correct: true }));
+  await scan(4);
+  await move("lock");
+  t.mock.timers.tick(9999);
+  await move("answer");
+  t.mock.timers.tick(15001);
+  assert.equal(s.phase, "checking");
+  assert.equal(s.remaining, 57900);
+  await move("mark", { correct: false });
+  assert.equal(s.remaining, 57900);
+});
+
+test("Clock stores every finished run with only its real sources, preserves earlier bests and filters privately", async (t) => {
+  const { room, player, data, send, move, scan, expire, state, tv, a } =
+    await setup(t, "clock", { clockTeam: "The Tones", credits: "artist" });
+  const old = {
+    key: JSON.stringify([["A", "B"], "both", "earn", 3]),
+    score: 7,
+    pace: [2000],
+  };
+  data["clock-records"] = [old];
+  const lists = room.library.playlists;
+  const { tracks } = await (await player.playlistReader("sample-pop"))();
+  lists.saved = {
+    mode: "playlists",
+    enabled: ["sample-pop"],
+    lists: [
+      { id: "sample-pop", name: "Dance floor", tracks },
+      { id: "unplayed", name: "Unused list", tracks: [] },
+    ],
+  };
+  lists.index();
+  room.library.reindex();
+  await scan();
+  await move("lock");
+  await move("answer");
+  await move("mark", { correct: true });
+  await send("draw");
+  await expire();
+  assert.equal(state().winner, "The Tones");
+  assert(!tv().session.canSeeScores && !state(a).session.canSeeScores);
+  assert.doesNotMatch(JSON.stringify(tv()), /Dance floor/);
+  await assert.rejects(send("clock-scores", {}, a), { status: 403 });
+  lists.saved.lists[0].name = "Edited later";
+  const first = await send("clock-scores");
+  assert.equal(first.total, 2);
+  assert.equal(first.rows[0].team, "A + B");
+  assert.equal(first.rows[0].date, null);
+  assert.equal(first.rows[1].team, "The Tones");
+  assert.equal(first.rows[1].score, 1);
+  assert(first.rows[1].date > 0);
+  assert.deepEqual(first.rows[1].sources, [
+    "Deck · Sample cards (DEMO)",
+    "Playlist · Dance floor",
+  ]);
+  assert.doesNotMatch(
+    JSON.stringify(first),
+    /Waterloo|ABBA|Unused list|sample-pop|Edited later|pace/,
+  );
+  await send("rematch");
+  assert.equal(state().session.best, 1);
+  await scan();
+  await expire();
+  assert.equal((await send("clock-scores")).total, 3);
+  assert.deepEqual(
+    (
+      await send("clock-scores", { mode: "fixed", credits: "artist", level: 1 })
+    ).rows.map((x) => x.score),
+    [1, 0],
+  );
+  assert.equal(
+    (await send("clock-scores", { mode: "earn", credits: "both", level: 3 }))
+      .total,
+    1,
+  );
+  assert.equal(
+    (await send("clock-scores", { mode: "fixed", level: 3 })).total,
+    0,
+  );
+  await assert.rejects(send("clock-scores", { offset: -1 }));
+  await send("rematch");
+  await scan(2);
+  await move("void");
+  assert.equal((await send("clock-scores")).total, 3);
+  room.reset();
+  assert.equal((await send("clock-scores")).total, 3);
+  assert.equal(state().session.best, 1);
+});
+function extendedDeck(room) {
+  // Two demo cards intentionally have no confident search match.
+  room.cards.overrides["nl/aaaa0001/90003"] = demoCards["gb/test0002/00001"];
+  room.cards.overrides["nl/aaaa0001/90005"] = demoCards["gb/test0002/00002"];
+  room.library.yearHints = {
+    ...room.library.yearHints,
+    "nl/aaaa0001/90005": { year: 1990 },
+  };
+}
+test("Stack plays through six songs, changes every third card and scores only on bank", async (t) => {
+  const { move, scan, s, a, b, tv, room } = await setup(t, "stack", {
+    rounds: 1,
+    finalCredits: true,
+  });
+  assert.equal(s.goal, 2);
+  extendedDeck(room);
+  for (const [i, card] of [1, 2, 4, 6, 3, 5].entries()) {
+    await scan(card);
+    assert.equal(tv().session.creditStep, (i + 1) % 3 === 0);
+    if ((i + 1) % 3 === 0) {
+      await move("guess", {}, a);
+      assert.equal(s.phase, "credits");
+      await move("mark", { correct: true }, a);
+    } else {
+      const year = room.library.date(room.card.key).year;
+      await move("guess", { decade: Math.floor(year / 10) * 10 }, a);
+    }
+    assert.equal(s.phase, "bank");
+    assert.equal(tv().session.atRisk, [1, 3, 6, 10, 15, 21][i]);
+    assert.equal(tv().session.stackSize, i + 1);
+    assert.equal(s.done, 0);
+    assert.equal(s.current, "A");
+    assert.equal(tv().scores[0].count, 0);
+    if (i < 5) await move("risk", {}, a);
+  }
+  await move("bank", {}, a);
+  assert.equal(tv().scores[0].count, 21);
+  assert.equal(s.current, "B");
+  assert(!tv().winner);
+  await scan();
+  await move("guess", { decade: 1990 }, b);
+  assert.equal(tv().winner, "A");
+  assert.equal(tv().session.success.points, 21);
+});
+
+test("Stack rounds are rotations, with unlimited decade hits and a bust losing only unbanked points", async (t) => {
+  for (const rounds of [0, -1, 1.5, "3"])
+    assert.throws(() =>
+      gameSettings({ ...base, rules: { style: "stack", rounds } }),
+    );
+  const { move, scan, s, a, b, tv, room } = await setup(t, "stack", {
+    rounds: 2,
+  });
+  extendedDeck(room);
+  for (const user of [a, b]) {
+    await scan();
+    await move("guess", { decade: 1970 }, user);
+    await move("bank", {}, user);
+  }
+  assert.equal(tv().session.roundNumber, 2);
+  for (const [card, decade] of [
+    [1, 1970],
+    [2, 2010],
+    [4, 2010],
+    [6, 2010],
+  ]) {
+    await scan(card);
+    await move("guess", { decade }, a);
+    await move("risk", {}, a);
+  }
+  await scan(3);
+  await move("guess", { decade: 1980 }, a);
+  assert.equal(s.current, "B");
+  assert.equal(s.collapse.points, 10);
+  assert.equal(tv().scores[0].count, 1);
+  await scan(1);
+  await move("guess", { decade: 1970 }, b);
+  await move("bank", {}, b);
+  assert.equal(tv().winner, "B");
+  assert.equal(tv().session.done, 4);
+});
+
+test("Stack can still bank after Risk it when the next draw fails or is void", async (t) => {
+  const { move, scan, a, tv, s } = await setup(t, "stack");
+  await scan();
+  await move("guess", { decade: 1970 }, a);
+  await move("risk", {}, a);
+  assert(tv().session.canBank);
+  await assert.rejects(scan(1));
+  assert(tv().session.canBank);
+  await scan(2);
+  assert(!tv().session.canBank);
+  await assert.rejects(move("bank", {}, a));
+  await move("void");
+  assert(tv().session.canBank);
+  await move("bank", {}, a);
+  assert.equal(tv().scores[0].count, 1);
+  assert(!tv().answer);
+  assert.equal(s.current, "B");
+  await assert.rejects(move("bank", {}, a));
+});
+
+test("Clock scores keep all runs and tie ranks across pages", async (t) => {
+  const { send, data } = await setup(t, "clock");
+  const make = (i) => ({
+    key: JSON.stringify(["Blue", "title", "fixed", 1]),
+    score: i === 0 ? 8 : i === 104 ? 0 : 3,
+    date: 1000 + i,
+    team: "Blue",
+    sources: ["Deck · Set " + i],
+  });
+  data["clock-records"] = Array.from({ length: 105 }, (_, i) => make(i));
+  const first = await send("clock-scores");
+  assert.equal(first.total, 105);
+  assert.equal(first.rows.length, 20);
+  assert.equal(first.rows[1].date, 1103);
+  assert.equal(first.rows[1].rank, 2);
+  const last = await send("clock-scores", { offset: 100 });
+  assert.deepEqual(
+    last.rows.map((r) => r.rank),
+    [2, 2, 2, 2, 105],
+  );
 });

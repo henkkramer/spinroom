@@ -34,6 +34,7 @@ import {
   type Choices,
 } from "./api";
 import { Scores } from "./table";
+import { ClockScores } from "./clock-scores";
 import { Modal, ErrorNote, Request } from "./dialogs";
 import { GameForm, DJLine, Turn } from "./game";
 import {
@@ -346,6 +347,7 @@ export function Cards({
         "long-row",
         "table-tools",
         "scores",
+        "clock-scores",
         "exit",
         "rematch",
         "year",
@@ -426,6 +428,12 @@ export function Cards({
             <SlidersHorizontal />
             Game settings
           </button>
+          {session?.canSeeScores && (
+            <button className="soft" onClick={() => setModal("clock-scores")}>
+              <Trophy />
+              All-time high scores
+            </button>
+          )}
           <button className="soft menuExtra" onClick={menu(invite)}>
             <QrCode />
             Invite guests
@@ -801,6 +809,7 @@ export function Cards({
                   key={room.round || "ready"}
                   {...props}
                   deal={deal}
+                  scores={() => setModal("clock-scores")}
                   rematch={() => setModal("rematch")}
                 />
                 {error && <p className="warning">{error}</p>}
@@ -1210,9 +1219,24 @@ export function Cards({
           <div className="stack">{tools}</div>
         </Modal>
       )}
+      {modal === "clock-scores" && room.host && session?.canSeeScores && (
+        <Modal
+          heading="All-time high scores"
+          close={() => setModal("")}
+          focusInput={false}
+        >
+          <ClockScores />
+        </Modal>
+      )}
       {modal === "scores" && (
         <Modal heading="Scores" close={() => setModal("")} focusInput={false}>
           <Scores room={room} notify={notify} />
+          {session?.canSeeScores && (
+            <button className="soft" onClick={() => setModal("clock-scores")}>
+              <Trophy />
+              All-time high scores
+            </button>
+          )}
           {!timeline && !buzz && !session && (
             <p>Classic · {room.game?.teams.join(", ")}</p>
           )}

@@ -275,6 +275,7 @@ export function GameForm({
           className="zoneRow"
           role="switch"
           aria-checked={checked}
+          aria-describedby={"rule-detail-" + k}
           onClick={() =>
             setRules({
               ...rules,
@@ -298,7 +299,7 @@ export function GameForm({
           {label}
           <span className={"toggle " + (checked ? "on" : "")} />
         </button>
-        <small>{detail}</small>
+        <small id={"rule-detail-" + k}>{detail}</small>
       </>
     );
   }
@@ -621,6 +622,23 @@ export function GameForm({
                     )}
                   {rules.style === "clock" && (
                     <>
+                      <label className="clockTeamName">
+                        Team name
+                        <input
+                          type="text"
+                          maxLength={48}
+                          aria-label="Team name"
+                          placeholder={names.join(" + ") || "Together"}
+                          value={rules.clockTeam ?? ""}
+                          onChange={(e) =>
+                            setRules({ ...rules, clockTeam: e.target.value })
+                          }
+                        />
+                        <small>
+                          Shown on the scoreboard. Leave blank to use the names
+                          in People, or Together for an open table.
+                        </small>
+                      </label>
                       {opts(
                         "clockMode",
                         "Clock",
@@ -644,16 +662,51 @@ export function GameForm({
                       {option(
                         "rotateWord",
                         "Pass the final word",
-                        "Rotate the caller after each card. Use the names in People.",
+                        "Everyone can help. After each card, the next name in People gets the final say. Only that caller buzzes, answers and flips. Pass the phone to them if you share one.",
                       )}
                     </>
                   )}
-                  {rules.style === "stack" &&
-                    option(
-                      "finalCredits",
-                      "Change the third card",
-                      "Name the artist and title on the last card instead of its decade.",
-                    )}
+                  {rules.style === "stack" && (
+                    <>
+                      <label className="targetField">
+                        Rounds
+                        <input
+                          type="number"
+                          aria-label="Rounds"
+                          min="1"
+                          step="1"
+                          required
+                          inputMode="numeric"
+                          value={rules.rounds === 0 ? "" : (rules.rounds ?? 3)}
+                          onChange={(e) =>
+                            setRules({
+                              ...rules,
+                              rounds: Number(e.target.value),
+                            })
+                          }
+                        />
+                        {[1, 3, 5].map((n) => (
+                          <button
+                            type="button"
+                            className="soft"
+                            key={n}
+                            onClick={() => setRules({ ...rules, rounds: n })}
+                          >
+                            {n}
+                          </button>
+                        ))}
+                      </label>
+                      <small>
+                        One turn per team each round. Most banked points wins.
+                        Tied leaders get one extra turn each.
+                      </small>
+                      {option(
+                        "finalCredits",
+                        "Change every third card",
+                        "Name the artist and title on cards 3, 6, 9 and so on in each stack. All other cards ask for the decade.",
+                      )}
+                    </>
+                  )}
                   {rules.style === "bluff" &&
                     option(
                       "readAloud",

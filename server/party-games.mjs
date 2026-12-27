@@ -3,6 +3,7 @@ import { check, plain } from "./util.mjs";
 import { year } from "./timeline.mjs";
 import { words } from "./cards.mjs";
 import { identity } from "./playlist-years.mjs";
+import { bestRun, clockSource, saveRun } from "./clock-scores.mjs";
 
 const shuffle = (values) => {
   const a = [...values];
@@ -28,7 +29,7 @@ const valid = (ok) =>
   check(ok, "This step has changed. Check the game screen.", 409);
 const mapOf = (a, v) => new Map(a.map((k) => [k, v]));
 const shown = ({ title, artist }) => ({ title, artist });
-const sharedName = "Together";
+const answerMs = 10000;
 export const prices = [0, 3, 7, 12];
 
 // Authoritative state lives in memory for one game. Only view() crosses the
@@ -41,7 +42,10 @@ export class PartyGame {
     this.mode = this.rules.style;
     this.names = [...this.room.game.teams];
     this.active = [...this.names];
-    this.points = mapOf(this.mode === "clock" ? [sharedName] : this.names, 0);
+    this.clockTeam =
+      this.rules.clockTeam || this.names.join(" + ") || "Together";
+    this.points = mapOf(this.isClock ? [this.clockTeam] : this.names, 0);
+    this.sources = new Set();
     this.hits = mapOf(this.names, 0);
     this.low = mapOf(this.names, Infinity);
     this.used = new Set();
@@ -57,15 +61,12 @@ export class PartyGame {
     this.total = this.remaining;
     this.pace = [];
     this.key = JSON.stringify([
-      this.names.slice().sort(),
+      this.rules.clockTeam || this.names.slice().sort(),
       this.rules.credits,
       this.rules.clockMode,
       this.rules.clockMode === "earn" ? this.rules.bonus : this.rules.minutes,
     ]);
-    if (this.mode === "clock")
-      this.best = this.recordStore
-        .read("clock-records", [])
-        .find((x) => x.key === this.key);
+    if (this.isClock) this.best = bestRun(this.recordStore, this.key);
     this.phase = this.mode === "selectors" ? "nominate" : "ready";
   }
   get recordStore() {
@@ -138,9 +139,26 @@ export class PartyGame {
       close: 8,
       bluff: 6,
       sale: 8,
-      stack: 3 * this.names.length,
+      stack: (this.rules.rounds ?? 3) * this.names.length,
       selectors: this.names.length * 2,
     }[this.mode];
+  }
+  get atRisk() {
+    const n = this.stack.length;
+    return (n * (n + 1)) / 2;
+  }
+  get creditStep() {
+    return !!this.rules.finalCredits && (this.stack.length + 1) % 3 === 0;
+  }
+  get canBank() {
+    // A small deck can run out after Risk it. Allow banking right up to
+    // the next accepted card, including a failed draw or void replacement.
+    return (
+      this.mode === "stack" &&
+      !!this.stack.length &&
+      !this.disputed &&
+      ["bank", "result", "void"].includes(this.phase)
+    );
   }
   clear() {
     clearTimeout(this.timer);
@@ -161,6 +179,7 @@ export class PartyGame {
       "group",
       "drop",
       "judged",
+      "verdictAfter",
       "call",
     ])
       this[field] = undefined;
@@ -171,6 +190,7 @@ export class PartyGame {
     this.resetRound();
     this.phase = "listen";
     this.before = this.save();
+    if (this.isClock) this.sources.add(clockSource(this.room.library, card));
     if (this.mode === "selectors") this.owner = this.picks.pop().team;
     if (this.era) this.used.add(this.seller);
     this.era = undefined;
@@ -194,6 +214,7 @@ export class PartyGame {
       remaining: this.remaining,
       pace: this.pace,
       passed: this.passed,
+      sources: this.sources,
     });
   }
   restore() {
@@ -282,17 +303,17 @@ export class PartyGame {
     this.end("void", false);
   }
   finishClock() {
-    const score = this.points.get(sharedName);
-    this.win([sharedName]);
-    if (score > (this.best?.score ?? 0)) {
-      const records = this.recordStore
-        .read("clock-records", [])
-        .filter((x) => x.key !== this.key);
-      this.recordStore.save(
-        "clock-records",
-        [{ key: this.key, score, pace: this.pace }, ...records].slice(0, 100),
-      );
-    }
+    if (this.table.winner) return;
+    const score = this.points.get(this.clockTeam);
+    this.win([this.clockTeam]);
+    saveRun(this.recordStore, {
+      key: this.key,
+      score,
+      pace: this.rules.clockMode === "fixed" ? this.pace : undefined,
+      team: this.clockTeam,
+      date: Date.now(),
+      sources: [...this.sources],
+    });
   }
   async lock(pass) {
     valid(
@@ -301,34 +322,71 @@ export class PartyGame {
         this.clock.current &&
         !this.clock.pending &&
         this.clock.confirmed &&
+        this.clock.since !== null &&
         this.clock.remaining() > 0,
     );
     this.clock.stop();
     const left = this.clock.remaining();
+    // The last millisecond can elapse between checking and stopping.
+    if (!left) this.clock.expire();
     valid(left > 0);
-    this.phase = "checking";
+    this.phase = "holding";
     try {
       await this.stop();
+      valid(this.clock.current && !this.clock.pauseRequested);
     } catch (e) {
       this.phase = "listen";
       this.clock.sync();
       throw e;
     }
     this.remaining = left;
-    this.card.turn.released = true;
     if (pass) {
       this.passed = true;
       this.end();
       this.summary = "Passed · No point";
       this.index++;
+      return;
+    }
+    // The buzz holds both playback and the shared bank. No answer is sent
+    // to any screen until the caller flips or the table resolves the timeout.
+    this.phase = "speaking";
+    this.after(answerMs, () => {
+      this.phase = "confirm";
+    });
+  }
+  answerClock(onTime) {
+    if (this.phase === "speaking" && Date.now() >= this.until) {
+      this.clear();
+      this.phase = "confirm";
+      this.room.changed();
+    }
+    const confirm = this.phase === "confirm";
+    valid(
+      confirm
+        ? typeof onTime === "boolean"
+        : this.phase === "speaking" && onTime === undefined,
+    );
+    this.clear();
+    this.card.turn.released = true;
+    this.phase = "checking";
+    if (confirm && !onTime) {
+      this.mark(false);
+      this.summary = "Out of time · No point";
+    } else if (confirm) {
+      // Protect the verdict from a second tap on Yes, on every phone.
+      this.verdictAfter = Date.now() + 1000;
     }
   }
   mark(correct) {
-    valid(this.phase === "checking" && typeof correct === "boolean");
+    valid(
+      this.phase === "checking" &&
+        typeof correct === "boolean" &&
+        (!this.verdictAfter || Date.now() >= this.verdictAfter),
+    );
     this.index++;
     this.done++;
     if (correct) {
-      this.add(sharedName, 1);
+      this.add(this.clockTeam, 1);
       this.pace.push(this.total - this.remaining);
       if (this.rules.clockMode === "earn")
         this.remaining += this.rules.bonus * 1000;
@@ -465,7 +523,7 @@ export class PartyGame {
     this.finish();
   }
   bank(bust = false) {
-    const amount = [0, 1, 3, 6][this.stack.length];
+    const amount = this.atRisk;
     const entry = { team: this.current, points: amount };
     if (bust) {
       if (amount && amount === this.collapse?.points)
@@ -497,7 +555,7 @@ export class PartyGame {
         this.sudden = true;
       }
     }
-    this.end();
+    this.end("result", this.phase !== "void");
   }
   scoreStack(date, correct) {
     // A year correction can return a settled miss to a live bank decision.
@@ -513,7 +571,6 @@ export class PartyGame {
     )
       return this.bank(true);
     this.stack.push({ ...this.table.answer(true), key: this.card.key });
-    if (this.stack.length === 3) return this.bank();
     this.phase = "bank";
   }
   eligible(key) {
@@ -712,7 +769,8 @@ export class PartyGame {
         "It’s the next speaker’s turn.",
         403,
       );
-      if (op === "mark") this.mark(correct);
+      if (op === "answer") this.answerClock(b.onTime);
+      else if (op === "mark") this.mark(correct);
       else {
         valid(["lock", "pass"].includes(op));
         await this.lock(op === "pass");
@@ -746,7 +804,7 @@ export class PartyGame {
       }
     } else if (m === "stack") {
       check(this.control(user), "Only the active player can decide.", 403);
-      const final = this.stack.length === 2 && this.rules.finalCredits;
+      const final = this.creditStep;
       if (op === "guess") {
         valid(
           p === "listen" &&
@@ -766,12 +824,13 @@ export class PartyGame {
         this.judged = correct;
         this.scoreStack(this.room.library.date(this.card.key).year, correct);
       } else {
-        valid(p === "bank" && !this.disputed && ["risk", "bank"].includes(op));
+        valid(
+          this.canBank && (op === "bank" || (op === "risk" && p === "bank")),
+        );
         this.continued = true;
         if (op === "risk") {
           this.end();
-          this.summary =
-            "Risking " + [0, 1, 3][this.stack.length] + " · Same team";
+          this.summary = "Risking " + this.atRisk + " · Same team";
         } else this.bank();
       }
     } else if (m === "bluff") {
@@ -1021,9 +1080,18 @@ export class PartyGame {
         : {}),
       ...(this.isClock
         ? {
-            bank: p === "listen" ? this.clock.remaining() : this.remaining,
+            bank:
+              p === "listen" || p === "holding"
+                ? this.clock.remaining()
+                : this.remaining,
+            answerSeconds: answerMs / 1000,
+            verdictDelayMs:
+              this.verdictAfter && p === "checking"
+                ? Math.max(0, this.verdictAfter - Date.now())
+                : undefined,
+            canSeeScores: !!hostPhone && !this.room.delegated,
             passed: this.passed,
-            best: this.best?.score ?? 0,
+            best: this.best?.score ?? null,
             pace:
               this.rules.clockMode === "fixed" ? this.best?.pace : undefined,
             totalMs: this.total,
@@ -1031,7 +1099,15 @@ export class PartyGame {
         : {}),
       ...(m === "stack"
         ? {
-            stack: this.stack.map(({ key, ...a }) => a),
+            stack: this.stack.slice(-3).map(({ key, ...a }) => a),
+            stackSize: this.stack.length,
+            atRisk: this.atRisk,
+            canBank: this.canBank,
+            creditStep: this.creditStep,
+            roundNumber: Math.min(
+              this.rules.rounds ?? 3,
+              Math.floor(this.done / this.names.length) + 1,
+            ),
             call: this.drop,
             sudden: this.sudden,
             ...(isFinal

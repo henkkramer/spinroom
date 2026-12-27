@@ -52,11 +52,20 @@ export function extendedRules(game, rules) {
         minutes: choice(rules.minutes, [1, 3, 5]),
         bonus: choice(rules.bonus, [3, 1, 5]),
         credits: choice(rules.credits, ["both", "title", "artist"]),
+        clockTeam: plain(rules.clockTeam, 48),
         rotateWord,
       };
     }
-    if (style === "stack")
-      return { ...base, finalCredits: flag(rules.finalCredits) };
+    if (style === "stack") {
+      const rounds = rules.rounds ?? 3;
+      check(
+        Number.isInteger(rounds) &&
+          rounds > 0 &&
+          Number.isSafeInteger(rounds * count),
+        "Choose a whole number of rounds, at least one.",
+      );
+      return { ...base, rounds, finalCredits: flag(rules.finalCredits) };
+    }
     if (style === "sale") return { ...base, seller: flag(rules.seller) };
     if (style === "bluff") return { ...base, readAloud: flag(rules.readAloud) };
     return base;

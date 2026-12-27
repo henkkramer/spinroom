@@ -124,15 +124,27 @@ try {
   await click(host, "People");
   await shot(host, "guided-phone");
   await pick("Beat the Clock", async () => {
+    await host.getByLabel("Team name", { exact: true }).fill("Night Owls");
+    await host.getByText(/Everyone can help. After each card/).waitFor();
     await click(host, "Earn time");
     await click(host, "Easy +5");
     await fit();
     await shot(host, "clock-settings");
   });
   await draw();
-  await button(host, "Lock answer").waitFor();
+  await button(host, "Buzz!").waitFor();
   await shot(host, "shared-clock");
-  await click(host, "Lock answer");
+  assert(await host.locator(".cardFace").isDisabled());
+  await click(host, "Buzz!");
+  await text(tv, "Say your answer");
+  await tv.locator('.tvArc[data-direction="counterclockwise"]').waitFor();
+  await host.locator('.meter[data-direction="counterclockwise"]').waitFor();
+  assert.equal(await host.locator(".back").count(), 0);
+  assert.equal(await tv.locator(".tvMessage.tvAnswer").count(), 0);
+  await shot(host, "clock-buzz");
+  await click(host, "Flip to check the answer");
+  await host.locator(".back .artist").waitFor();
+  assert.equal(await host.locator(".back .date").count(), 0);
   await click(host, "Correct");
   await text(host, "New record! First run");
   await shot(tv, "tv-clock");
@@ -218,7 +230,14 @@ try {
   await button(host, "Random card").waitFor();
   await setup();
   await click(host, "One phone");
-  await pick("Risk the Stack");
+  await pick("Risk the Stack", async () => {
+    await host.getByLabel("Rounds", { exact: true }).fill("7");
+    await host.getByRole("switch", { name: "Change every third card" }).click();
+    await fit();
+  });
+  await text(host, "Round 1 of 7");
+  await text(tv, "Round 1 of 7");
+  assert.doesNotMatch(await tv.locator("body").innerText(), /first to/i);
   await draw();
   await click(host, "Lock decade");
   await button(host, "Dispute year").waitFor();

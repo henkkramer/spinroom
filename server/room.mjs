@@ -12,6 +12,7 @@ import { Library, defaultDecks, demoDecks } from "./library.mjs";
 import { demoRequests } from "./demo.mjs";
 import { CardClock, gameSettings, settingsFor, nextTeam } from "./game.mjs";
 import { Audition } from "./audition.mjs";
+import { clockScores } from "./clock-scores.mjs";
 import { Table, tableActions, hasTrackDetails } from "./table.mjs";
 
 const hostRequired = (user) =>
@@ -649,6 +650,11 @@ export class Room extends EventEmitter {
       ].includes(action)
     )
       hostRequired(user);
+    if (action === "clock-scores") {
+      // Playlist names and past rosters belong only on the private host connection.
+      check(!this.delegated, "Use the private host connection.", 403);
+      return clockScores((this.home ?? this).store, body);
+    }
     if (action === "playlists")
       return body.refresh
         ? this.library.playlists.browse()
