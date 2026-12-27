@@ -345,6 +345,8 @@ try {
   await click(host, "No");
   await button(teammate, "Out this song").waitFor();
   await button(blue, "Out this song").waitFor();
+  await text(screen, "Back in play");
+  await text(screen, "1 team out");
   for (const p of [host, blue, teammate, gold, screen])
     assert(!(await p.locator("body").innerText()).includes("Waterloo"));
   await click(gold, "Buzz!");

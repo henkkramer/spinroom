@@ -551,8 +551,9 @@ export function Cards({
         ) : buzz ? (
           <>
             {oneBuzzPerSong(rules)
-              ? " One buzz per song. Flip to reveal for everyone. Incorrect ends the song."
-              : " Check privately. Incorrect lets the other players keep listening."}
+              ? " Flip to reveal for everyone. Incorrect ends the song."
+              : " Check privately. Incorrect lets the other players keep listening."}{" "}
+            No answer in time? The others can buzz again.
             {shared
               ? " After Correct, pick the scoring team."
               : rules.voting === false

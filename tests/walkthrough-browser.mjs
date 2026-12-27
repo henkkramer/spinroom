@@ -136,6 +136,14 @@ try {
   await page.getByLabel("Buzzer setup").selectOption("shared");
   await tap("Simulate scan");
   await tap("Buzz!");
+  await shown("Answer provided on time?");
+  await tap("No");
+  await shown("Buzz!");
+  assert.equal(
+    await page.getByText("Electric Lines", { exact: true }).count(),
+    0,
+  );
+  await tap("Buzz!");
   await tap("Tap to check");
   await tap("Incorrect");
   await tap("Buzz!");
@@ -153,7 +161,7 @@ try {
   await tap("Timeline");
   await tap("Simulate scan");
   await shot("compact");
-  await button("Buy +15s").click({ timeout: 18000 });
+  await button("Add 15s").click({ timeout: 18000 });
   await shown("Listening");
   await tap("Restart");
   assert.deepEqual(errors, []);

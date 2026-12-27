@@ -940,17 +940,15 @@ export function Buzzer({ room, pending, send }: Props) {
                 ? b.out.join(", ") + " out this song"
                 : shared
                   ? b.canBuzz
-                    ? oneBuzz
-                      ? "One buzz. First to tap answers."
-                      : "First to tap answers. Track misses at the table."
+                    ? b.attempt
+                      ? "Next player can buzz. Track misses at the table."
+                      : "First to tap answers."
                     : "Buzz on the shared phone."
                   : !b.mine
                     ? "Join a team before the next song."
-                    : oneBuzz
-                      ? "One buzz for this song. Say your answer aloud."
-                      : "First to buzz gets " +
-                        (room.game?.rules?.answerSeconds ?? 10) +
-                        " seconds to answer."}
+                    : "First to buzz gets " +
+                      (room.game?.rules?.answerSeconds ?? 10) +
+                      " seconds to answer."}
         </div>
         <button
           className="buzzNow"
@@ -1005,12 +1003,17 @@ export function Buzzer({ room, pending, send }: Props) {
     guidance = c.yes + " correct · " + c.yes + " incorrect";
   } else if (confirm) {
     if (!canAct) guidance = "Waiting for a playing phone to confirm.";
-    else if (oneBuzz)
-      guidance = "Both choices reveal the song. No ends it without a point.";
-    else
-      guidance = shared
-        ? "Yes opens your private check. No resumes the song."
-        : "First tap counts. Yes lets " + b.buzz + " check privately.";
+    else {
+      const yes = oneBuzz
+        ? "Yes reveals the song for everyone."
+        : "Yes opens a private check.";
+      // The voters include every other team, including earlier misses.
+      const no =
+        !shared && c.total === b.out.length
+          ? "No ends the song for the last team."
+          : "No resumes the song for the others.";
+      guidance = yes + " " + no;
+    }
   } else if (!canAct) {
     guidance = b.released
       ? "Waiting for the verdict."

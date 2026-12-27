@@ -395,7 +395,11 @@ function content(room: Room, b: Board, rules: Rules) {
             ? "Checking privately"
             : b.buzz
               ? "First to buzz"
-              : "Open to all teams",
+              : b.out.length
+                ? "Back in play"
+                : rules.shared
+                  ? "Table buzzer"
+                  : "Open to all teams",
       title: b.buzz || "Buzz in!",
       help:
         phase === "confirm"
@@ -413,7 +417,9 @@ function content(room: Room, b: Board, rules: Rules) {
         ? time
         : rules.shared
           ? "One phone on the table"
-          : b.scores.length - b.out.length + " teams in",
+          : b.out.length
+            ? b.out.length + (b.out.length === 1 ? " team out" : " teams out")
+            : b.scores.length + " teams in",
     };
   }
   if (timeline) {

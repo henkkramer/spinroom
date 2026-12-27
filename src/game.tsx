@@ -821,11 +821,9 @@ export function GameForm({
                         {toggle("oneBuzz", "One buzz per song")}
                         <small id="oneBuzzHint">
                           {oneBuzz
-                            ? "Flip to reveal on the TV and all phones. A wrong or late answer ends the song without a point."
+                            ? "Flip to reveal on the TV and all phones. Incorrect ends the song without a point."
                             : "Only the buzzer sees the answer. Incorrect resumes the song for the others."}
-                          {!oneBuzz &&
-                            rules.shared &&
-                            " Track who is out at the table."}
+                          {rules.shared && " Track who is out at the table."}
                         </small>
                         <label className="profileChoice turnChoice">
                           Answer time
@@ -845,7 +843,9 @@ export function GameForm({
                           <small>
                             {rules.shared
                               ? "At zero, confirm on the shared phone."
-                              : "At zero, any player or the host can confirm whether the answer was on time. The first tap counts."}
+                              : "At zero, any player or the host can confirm whether the answer was on time. The first tap counts."}{" "}
+                            If nobody answered in time, the remaining players
+                            keep listening.
                           </small>
                         </label>
                       </>

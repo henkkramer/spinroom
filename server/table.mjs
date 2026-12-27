@@ -18,8 +18,7 @@ import { cardAnswer } from "./cards.mjs";
 import { identity } from "./playlist-years.mjs";
 import { randomInt } from "node:crypto";
 
-// Existing rooms have no saved choice. Default to one attempt on the table
-// phone, and keep private checks on separate phones.
+// Default to a public check on the table phone and private checks on separate phones.
 const oneBuzzPerSong = (rules) =>
   rules.style === "buzz" && (rules.oneBuzz ?? !!rules.shared);
 const checkingAnswer = (contest) =>
@@ -1418,10 +1417,9 @@ export class Table {
     const { room } = this;
     const { clock, card } = room;
     const turn = card.turn;
-    if (turn.released || oneBuzzPerSong(this.rules)) {
-      turn.released = true;
-      return this.finish("missed");
-    }
+    // A public check ends the song. A timeout leaves the answer hidden,
+    // even with One buzz per song enabled.
+    if (turn.released) return this.finish("missed");
     clearTimeout(turn.contest.timer);
     if (!this.sharedBuzz) turn.out.push(turn.buzz);
     turn.attempt++;

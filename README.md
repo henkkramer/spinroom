@@ -122,10 +122,13 @@ Turn on **Game settings → Timeline → Challenges & steals** with two or more 
 
 Under **Game settings → Buzzer**, choose **One buzz per song** to decide what happens after a wrong answer. This starts on for a shared phone and off for separate phones. Spinroom remembers an explicit choice with your Buzzer settings. Change it between songs.
 
-- **On** — The first buzz is the only attempt. Say your answer aloud, then flip the record. The TV and every phone show the song immediately. **Incorrect** ends the song with no point, just like **End & reveal**. Scan or draw the next card when ready.
+- **On** — The first team to answer in time gets the only check. Say your answer aloud, then flip the record. The TV and every phone show the song immediately. **Incorrect** ends the song with no point, just like **End & reveal**. Scan or draw the next card when ready.
 - **Off** — Only the phone that buzzed sees the song when it flips. **Incorrect** resumes the same recording for the remaining players. On separate phones the team that missed sits out until the next song. On one shared phone, track misses at the table. The answer stays hidden until a correct claim, the last team misses or the host ends the song.
 
-The first buzz pauses the music and listening clock. On Vinyl the ring counts clockwise while listening and counterclockwise while answering. At zero, confirm **Answer provided on time?** on the shared phone or, with separate phones, on any playing phone or the host’s phone. The first tap counts. **Yes** opens the same check as flipping the disc. **No** counts as a miss, so with **One buzz per song** on it reveals the song and ends the round. The TV and spectators cannot decide.
+Each buzz pauses the music and listening clock. On Vinyl the ring counts clockwise while listening and counterclockwise while answering. At zero, confirm **Answer provided on time?** on the shared phone or, with separate phones, on any playing phone or the host’s phone. The first tap counts. The TV and spectators cannot decide.
+
+- **Yes** keeps the music paused for the same check as flipping the disc. Checking the answer never awards a point by itself.
+- **No** keeps the answer hidden and resumes the same song with the remaining listening time, even with **One buzz per song** on. On a shared phone, track who sits out at the table. On separate phones, Spinroom locks out the team that ran out of time. If no team remains, the song ends without a point.
 
 **One phone on the table** uses the scanning phone as the buzzer. After **Correct**, tap the scoring team to award the point. No vote is needed.
 
