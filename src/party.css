@@ -206,57 +206,6 @@
   top: -9px;
   background: #008759;
 }
-.tvBoard .tvSession {
-  gap: 1.5cqh;
-  overflow: hidden;
-}
-.tvBoard .tvSession .partyInfo,
-.tvBoard .tvSession .roundLines,
-.tvBoard .tvSession .ballotList {
-  position: relative;
-  font-size: clamp(14px, 2.4cqh, 38px);
-  font-weight: 650;
-  line-height: 1.16;
-  justify-content: flex-start;
-}
-.tvBoard .tvSession .partyInfo > * {
-  background: #ddd1b431;
-}
-.tvBoard .tvSession .partyInfo strong {
-  background: #ffe9cf;
-}
-.tvSession :is(.roundLines, .ballotList) > * {
-  padding: 0.35em 0.5em;
-  background: #d6ab8038;
-}
-.tvSession.tvAnswer .roundLines > div {
-  background: #fff1dc91;
-}
-.tvBoard
-  .tvMessage.tvSession:has(.roundLines, .ballotList)
-  :is(h1, h1.medium, h1.long) {
-  font-size: clamp(24px, 5.1cqh, 64px);
-  line-height: 1.02;
-}
-.tvBoard .tvMessage.tvSession:has(.roundLines, .ballotList) p {
-  font-size: 2.8cqh;
-}
-.tvSession .ballotList:has(li:nth-child(5)),
-.tvSession .roundLines:has(> div:nth-child(6):not(:has(.rangeTrack))) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.tvSession .ballotList:has(li:only-child) {
-  font-size: 4cqh;
-}
-.tvSession .roundLines > div {
-  min-width: 0;
-}
-.tvSession .roundLines > div > span {
-  min-width: 0;
-}
-.tvSession .roundLines > div > strong {
-  max-width: 38%;
-}
 dialog:has(.longRow) {
   max-width: min(96vw, 1200px);
   max-height: 96dvh;
@@ -345,11 +294,6 @@ dialog:has(.longRow) {
   margin: 0;
   padding: 0;
 }
-.tvBoard .tvSession .roundLines,
-.tvBoard .tvSession .ballotList {
-  justify-content: stretch;
-  grid-template-columns: minmax(0, 1fr);
-}
 .roundLines > .rangeLine {
   display: grid;
   grid-template-columns: minmax(0, 20%) 6em minmax(0, 1fr) 2em;
@@ -360,32 +304,6 @@ dialog:has(.longRow) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.tvBoard .tvSession .roundLines > .rangeLine > strong {
-  max-width: 100%;
-}
-.tvBoard .tvSession .rangeLine {
-  grid-template-columns: minmax(0, 26%) 7em minmax(0, 1fr) 3em;
-  font-variant-numeric: tabular-nums;
-}
-.tvBoard .tvSession .rangeTrack b {
-  background: #087947;
-  box-shadow: 0 0 0 1px white;
-}
-.tvBoard
-  .tvSession
-  :is(.roundLines, .ballotList):has(> :nth-child(5)):not(:has(.rangeTrack)) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.tvBoard .tvSession .ballotList:has(li:only-child) {
-  font-size: 4cqh;
-}
-.tvBoard .tvSession .roundLines:has(> :nth-child(6)) {
-  font-size: 1.9cqh;
-  gap: 3px;
-}
-.tvBoard .tvSession .roundLines:has(> :nth-child(6)) > div {
-  padding-block: 0.25em;
 }
 @media (max-width: 375px) {
   .rangeLine {
@@ -404,11 +322,6 @@ dialog:has(.longRow) {
   font-weight: 650;
   line-height: 1.15;
   text-wrap: balance;
-}
-.tvBoard .tvMessage.tvAnswer .creditSubtitle {
-  order: 2;
-  font-size: clamp(16px, 2.8cqh, 36px);
-  margin-top: 1cqh;
 }
 .partyInfo .stackTrail {
   max-width: 100%;

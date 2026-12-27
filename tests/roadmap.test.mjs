@@ -3,6 +3,11 @@ import { test } from "node:test";
 import { Room } from "../server/room.mjs";
 import { Demo, demoCards } from "../server/demo.mjs";
 import { CardLibrary } from "../server/cards.mjs";
+import {
+  clockSelection,
+  clockCharts,
+  clockDay,
+} from "../server/clock-scores.mjs";
 import { gameSettings } from "../server/game.mjs";
 const qr = (n) => "hitstergame.com/nl/" + (90000 + n);
 const base = { teams: ["A", "B"], rotate: true, duration: 15, extra: null };
@@ -300,7 +305,12 @@ test("Secret Selectors rejects repeat nominations and self votes, seals the fina
       await move("vote", { choice: s.active[(j + 1) % 4] }, user);
     if (i < 4 || i === 7) {
       assert.equal(s.phase, "split");
-      assert(!tv().session.lines.some((x) => x.team));
+      assert(!tv().session.lines.some((x) => x.team || x.guessers || x.bonus));
+      for (const row of tv().session.lines)
+        assert.equal(
+          row.tally.reduce((n, x) => n + x.count, 0),
+          4,
+        );
       await move("identify");
     } else {
       assert.equal(s.phase, "sealed");
@@ -310,6 +320,12 @@ test("Secret Selectors rejects repeat nominations and self votes, seals the fina
   }
   assert.equal(s.phase, "finale");
   assert.equal(s.lines.length, 4);
+  assert(
+    tv().session.lines.every(
+      (x) =>
+        x.team && Array.isArray(x.guessers) && typeof x.bonus === "boolean",
+    ),
+  );
   await move("finish");
   assert(tv().winner);
   assert(!s.owner && !s.picks.length && !s.finale.length);
@@ -853,6 +869,97 @@ test("Clock stores every finished run with only its real sources, preserves earl
   assert.equal((await send("clock-scores")).total, 3);
   assert.equal(state().session.best, 1);
 });
+test("TV chart compares the starting pool, clock and answer rules without exposing the library", async (t) => {
+  const { room, data, tv, state, send, scan, expire, move, s } = await setup(
+    t,
+    "clock",
+    { clockTeam: "Stereo" },
+  );
+  const lists = room.library.playlists.saved;
+  const rules = s.rules;
+  lists.mode = "both";
+  lists.enabled = ["secret-id", "second"];
+  const pool = clockSelection(room.library, rules, false);
+  lists.enabled.reverse();
+  assert.deepEqual(clockSelection(room.library, rules, false), pool);
+  assert.notEqual(clockSelection(room.library, rules, true).key, pool.key);
+  assert.notEqual(
+    clockSelection(room.library, { ...rules, minutes: 3 }, false).key,
+    pool.key,
+  );
+  assert.notEqual(
+    clockSelection(room.library, { ...rules, credits: "artist" }, false).key,
+    pool.key,
+  );
+  assert.notEqual(
+    clockSelection(room.library, { ...rules, clockMode: "earn" }, false).key,
+    pool.key,
+  );
+  const old = Date.now() - 3 * 86400000;
+  data["clock-records"] = [
+    { team: "Old", date: old, selection: pool.key, score: 9 },
+    { team: "Unverified", date: old, score: 100 },
+    { team: "Other room", date: old, selection: "another", score: 111 },
+  ];
+  assert.equal(tv().session.charts.lists, 2);
+  assert.deepEqual(tv().session.charts.today, []);
+  assert.equal(state().session.charts, undefined);
+  await scan();
+  lists.enabled = ["second"];
+  await move("lock");
+  await move("answer");
+  await move("mark", { correct: true });
+  assert.equal(tv().session.charts.lists, 2);
+  assert.deepEqual(tv().session.charts.today, []);
+  await scan(2);
+  await expire();
+  const chart = tv().session.charts;
+  assert.deepEqual(
+    chart.allTime.map((r) => r.team),
+    ["Old", "Stereo"],
+  );
+  assert.equal(chart.today[0].current, true);
+  assert.equal(chart.today[0].score, 1);
+  assert.doesNotMatch(
+    JSON.stringify(chart),
+    /secret-id|Unverified|Other room|sources|selection|pace/,
+  );
+  await send("rematch");
+  assert.deepEqual(tv().session.charts.today, []);
+  lists.enabled.push("secret-id");
+  assert.equal(tv().session.charts.today[0].current, false);
+});
+
+test("Twin charts rank only three runs even on a tie, with room-local calendar days", () => {
+  const now = Date.UTC(2026, 1, 23, 12, 15);
+  const rows = [
+    ["A", 9, now - 3 * 86400000],
+    ["B", 8, now],
+    ["A", 8, now + 1],
+    ["C", 8, now + 2],
+  ].map(([team, score, date]) => ({ team, score, date, selection: "same" }));
+  const read = () => rows;
+  const charts = clockCharts({ read }, { key: "same" }, clockDay(now), now + 1);
+  assert.deepEqual(
+    charts.allTime.map((r) => [r.team, r.rank]),
+    [
+      ["A", 1],
+      ["C", 2],
+      ["A", 2],
+    ],
+  );
+  assert.deepEqual(
+    charts.today.map((r) => r.rank),
+    [1, 1, 1],
+  );
+  assert.equal(charts.today[1].current, true);
+  assert.equal(
+    clockCharts({ read }, { key: "same" }, clockDay(now + 86400000)).today
+      .length,
+    0,
+  );
+});
+
 function extendedDeck(room) {
   // Two demo cards intentionally have no confident search match.
   room.cards.overrides["nl/aaaa0001/90003"] = demoCards["gb/test0002/00001"];

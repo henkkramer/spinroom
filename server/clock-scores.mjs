@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { check } from "./util.mjs";
 
 // Resolve names once when a card enters play. Later library changes must not
@@ -88,4 +89,73 @@ export function clockScores(
     if (i >= offset) page.push({ ...rows[i], rank });
   }
   return { rows: page, total: rows.length };
+}
+
+// A run's starting pool can be much larger than the songs actually heard.
+// Compare the enabled IDs without retaining IDs or exposing them to a TV.
+export function clockSelection(library, rules, device) {
+  const { mode, enabled } = library.playlists.saved;
+  const decks =
+    mode === "playlists" ? [] : library.decks.map((d) => d.id).sort();
+  const lists = mode === "packs" ? [] : [...enabled].sort();
+  const key = createHash("sha256")
+    .update(
+      JSON.stringify([
+        device,
+        rules.clockMode,
+        rules.clockMode === "earn" ? rules.bonus : rules.minutes,
+        rules.credits,
+        decks,
+        lists,
+      ]),
+    )
+    .digest("hex");
+  return { key, decks: decks.length, lists: lists.length };
+}
+
+const zone = process.env.SPINROOM_TIME_ZONE || undefined;
+const day = new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+const hour = new Intl.DateTimeFormat("en-GB", {
+  timeZone: zone,
+  hour: "2-digit",
+  minute: "2-digit",
+});
+const date = new Intl.DateTimeFormat("en-GB", {
+  timeZone: zone,
+  day: "numeric",
+  month: "short",
+});
+export const clockDay = (now = Date.now()) => day.format(now);
+
+export function clockCharts(store, selection, today, finished) {
+  const rows = store
+    .read("clock-records", [])
+    .filter((r) => r.selection === selection.key && r.date != null)
+    .sort((a, b) => b.score - a.score || b.date - a.date);
+  function leaders(list, daily) {
+    let rank = 0;
+    return list.slice(0, 3).map((row, i) => {
+      if (!i || list[i - 1].score !== row.score) rank = i + 1;
+      return {
+        rank,
+        team: row.team,
+        score: row.score,
+        label: daily
+          ? hour.format(row.date)
+          : clockDay(row.date) === today
+            ? "Today"
+            : date.format(row.date),
+        current: row.date === finished,
+      };
+    });
+  }
+  return {
+    decks: selection.decks,
+    lists: selection.lists,
+    today: leaders(
+      rows.filter((row) => clockDay(row.date) === today),
+      true,
+    ),
+    allTime: leaders(rows, false),
+  };
 }

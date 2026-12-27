@@ -1,3 +1,4 @@
+import { clockDay } from "./clock-scores.mjs";
 import { createServer } from "node:http";
 import { randomBytes } from "node:crypto";
 import { makeCredential, validPin, verifyPin } from "./pin.mjs";
@@ -98,7 +99,9 @@ export function web({ room, hostCode, origin, device }) {
     for (const [stream, user] of streams) send(stream, user);
   }
   room.on("change", broadcast);
+  let day = clockDay();
   const pulse = setInterval(() => {
+    const today = clockDay();
     for (const [id, user] of sessions)
       if (Date.now() > user.expires) sessions.delete(id);
     for (const [stream, { user }] of streams) {
@@ -107,7 +110,12 @@ export function web({ room, hostCode, origin, device }) {
         continue;
       }
       stream.write(": ping\n\n");
+      // A paused TV can cross midnight without another game event.
+      const entry = streams.get(stream);
+      if (today !== day && (entry.screen || user.screenOnly))
+        send(stream, entry);
     }
+    day = today;
   }, 20000).unref();
 
   async function handle(req, res) {

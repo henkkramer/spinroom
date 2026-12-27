@@ -73,7 +73,20 @@ export type Challenge = {
   passes?: string[];
   claims: { team: string; gap: Gap; index?: number; valid?: boolean }[];
 };
+export type TVScore = {
+  rank: number;
+  team: string;
+  score: number;
+  label: string;
+  current: boolean;
+};
 export type Session = {
+  charts?: {
+    decks: number;
+    lists: number;
+    today: TVScore[];
+    allTime: TVScore[];
+  };
   phase: string;
   missing?: string[];
   done: number;
@@ -98,6 +111,11 @@ export type Session = {
     double?: boolean;
     points?: number;
     distance?: number;
+    real?: boolean;
+    voters?: string[];
+    tally?: { team: string; count: number }[];
+    guessers?: string[];
+    bonus?: boolean;
   }[];
   disputed?: boolean;
   correctable?: boolean;
@@ -126,6 +144,8 @@ export type Session = {
   collapse?: { team: string; points: number };
   success?: { team: string; points: number };
   price?: number;
+  extraSeconds?: number;
+  saleWinners?: string[];
   group?: string[];
   era?: string;
   sellers?: string[];

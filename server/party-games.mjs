@@ -3,7 +3,14 @@ import { check, plain } from "./util.mjs";
 import { year } from "./timeline.mjs";
 import { words } from "./cards.mjs";
 import { identity } from "./playlist-years.mjs";
-import { bestRun, clockSource, saveRun } from "./clock-scores.mjs";
+import {
+  bestRun,
+  clockSource,
+  saveRun,
+  clockDay,
+  clockCharts,
+  clockSelection,
+} from "./clock-scores.mjs";
 
 const shuffle = (values) => {
   const a = [...values];
@@ -71,6 +78,20 @@ export class PartyGame {
   }
   get recordStore() {
     return (this.room.home ?? this.room).store;
+  }
+  // Preview the current selection in the lobby and freeze it on first play.
+  selection() {
+    return clockSelection(this.room.library, this.rules, !!this.room.home);
+  }
+  charts() {
+    const pool = this.poolAtStart ?? this.selection();
+    const day = clockDay();
+    if (this.chartDay !== day || this.chartKey !== pool.key) {
+      this.leaders = clockCharts(this.recordStore, pool, day, this.finished);
+      this.chartKey = pool.key;
+      this.chartDay = day;
+    }
+    return this.leaders;
   }
   get current() {
     return this.active[this.index % this.active.length];
@@ -176,6 +197,8 @@ export class PartyGame {
       "lines",
       "titles",
       "price",
+      "extraSeconds",
+      "saleWinners",
       "group",
       "drop",
       "judged",
@@ -190,7 +213,10 @@ export class PartyGame {
     this.resetRound();
     this.phase = "listen";
     this.before = this.save();
-    if (this.isClock) this.sources.add(clockSource(this.room.library, card));
+    if (this.isClock) {
+      this.poolAtStart ??= this.selection();
+      this.sources.add(clockSource(this.room.library, card));
+    }
     if (this.mode === "selectors") this.owner = this.picks.pop().team;
     if (this.era) this.used.add(this.seller);
     this.era = undefined;
@@ -306,12 +332,15 @@ export class PartyGame {
     if (this.table.winner) return;
     const score = this.points.get(this.clockTeam);
     this.win([this.clockTeam]);
+    this.finished = Date.now();
+    this.leaders = this.chartKey = undefined;
     saveRun(this.recordStore, {
       key: this.key,
+      selection: this.poolAtStart.key,
       score,
       pace: this.rules.clockMode === "fixed" ? this.pace : undefined,
       team: this.clockTeam,
-      date: Date.now(),
+      date: this.finished,
       sources: [...this.sources],
     });
   }
@@ -463,6 +492,8 @@ export class PartyGame {
       return {
         title,
         team: team ?? "Real title",
+        real: !team,
+        voters,
         text: voters.join(", ") || "No votes",
       };
     });
@@ -483,6 +514,7 @@ export class PartyGame {
     this.entries.clear();
     this.decisions.clear();
     const diff = this.price - previous;
+    this.extraSeconds = diff;
     if (!diff) {
       this.phase = "answer";
       return;
@@ -519,6 +551,7 @@ export class PartyGame {
       this.add(name, 2);
       this.low.set(name, Math.min(this.low.get(name), this.price));
     }
+    this.saleWinners = winners;
     this.summary = winners.join(" & ") + " · +2 each";
     this.finish();
   }
@@ -620,14 +653,17 @@ export class PartyGame {
     } else this.finale = [item];
     this.phase = "split";
     this.card.turn.released = true;
-    this.lines = this.finale.map((x) => ({
-      title: x.answer.title,
-      text: this.active
-        .map(
-          (n) => n + " " + [...x.votes.values()].filter((v) => v === n).length,
-        )
-        .join(" · "),
-    }));
+    this.lines = this.finale.map((x) => {
+      const tally = this.active.map((team) => ({
+        team,
+        count: [...x.votes.values()].filter((v) => v === team).length,
+      }));
+      return {
+        title: x.answer.title,
+        tally,
+        text: tally.map((t) => t.team + " " + t.count).join(" · "),
+      };
+    });
   }
   identify() {
     valid(this.phase === "split");
@@ -645,6 +681,8 @@ export class PartyGame {
       return {
         title: answer.title,
         team,
+        guessers: right,
+        bonus: fooled,
         text:
           "Guessed by " +
           (right.join(", ") || "nobody") +
@@ -1029,6 +1067,13 @@ export class PartyGame {
           }))
         : undefined;
     const isFinal = !!this.table.winner;
+    const charts = this.isClock && screen ? this.charts() : undefined;
+    // The host's personal record may predate selection tracking or belong
+    // to another room. Only compare pace on TV when its pool is known.
+    const best =
+      !screen || (charts && this.best?.selection === this.chartKey)
+        ? this.best
+        : undefined;
     return {
       phase: p,
       missing: screen ? undefined : this.missing,
@@ -1080,6 +1125,7 @@ export class PartyGame {
         : {}),
       ...(this.isClock
         ? {
+            charts,
             bank:
               p === "listen" || p === "holding"
                 ? this.clock.remaining()
@@ -1091,9 +1137,8 @@ export class PartyGame {
                 : undefined,
             canSeeScores: !!hostPhone && !this.room.delegated,
             passed: this.passed,
-            best: this.best?.score ?? null,
-            pace:
-              this.rules.clockMode === "fixed" ? this.best?.pace : undefined,
+            best: best?.score ?? null,
+            pace: this.rules.clockMode === "fixed" ? best?.pace : undefined,
             totalMs: this.total,
           }
         : {}),
@@ -1118,6 +1163,8 @@ export class PartyGame {
       ...(m === "sale"
         ? {
             price: this.price,
+            extraSeconds: this.extraSeconds,
+            saleWinners: this.saleWinners,
             group: this.group,
             era: this.era,
             sellers: this.rules.seller
