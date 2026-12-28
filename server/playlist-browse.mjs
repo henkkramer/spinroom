@@ -110,16 +110,56 @@ function asTrack(row, offset) {
   const title = plain(row.title).replace(/^\d{1,5}\.\s+/, "");
   if (!title) return;
   const year = Number(row.release_year ?? row.year);
+  const album = plain(row.album?.title || row.album_title || row.album);
+  const albumArtist = plain(row.album_artist || row.album?.artist, 260);
+  const albumYear = Number(
+    row.album_year ?? row.album?.release_year ?? row.album?.year,
+  );
   return {
     title,
     artist: plain(row.subtitle, 260),
     offset,
     ...(row.image_key ? { artwork: row.image_key } : {}),
+    ...(album ? { album } : {}),
+    ...(album && albumArtist ? { albumArtist } : {}),
+    ...(album &&
+    Number.isInteger(albumYear) &&
+    albumYear >= 1000 &&
+    albumYear <= new Date().getFullYear() + 1
+      ? { albumYear }
+      : {}),
     ...(Number.isInteger(year) &&
     year >= 1000 &&
     year <= new Date().getFullYear() + 1
       ? { year }
       : {}),
+  };
+}
+// Roon's library supplies the album names that are often absent on playlist
+// rows. Only load pages of metadata. Never open an album's action menu.
+export async function albumReader(session, profile) {
+  const read = reader(session, await session.albumRoot(profile), 100000);
+  return async (offset = 0) => {
+    const { rows, ...page } = await read(offset, 250);
+    const albums = [];
+    for (const row of rows) {
+      if (!row.image_key || (row.hint && row.hint !== "list")) continue;
+      const album = plain(row.title);
+      const albumArtist = plain(row.subtitle, 260);
+      if (!album || !albumArtist) continue;
+      const year = Number(row.release_year ?? row.year);
+      albums.push({
+        artwork: row.image_key,
+        album,
+        albumArtist,
+        ...(Number.isInteger(year) &&
+        year >= 1000 &&
+        year <= new Date().getFullYear() + 1
+          ? { albumYear: year }
+          : {}),
+      });
+    }
+    return { ...page, albums };
   };
 }
 async function open(session, id, profile) {

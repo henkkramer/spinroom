@@ -6,6 +6,7 @@ import { CardLibrary } from "../server/cards.mjs";
 import { Demo, demoCards } from "../server/demo.mjs";
 import { Session } from "../server/roon.mjs";
 import {
+  albumReader,
   playlistDirectory,
   playlistReader,
   playlistTrack,
@@ -1091,4 +1092,432 @@ test("A busy MusicBrainz and an empty fallback do not repeatedly query iTunes fo
   assert.deepEqual(calls, ["musicbrainz.org", "itunes.apple.com"]);
   assert.equal(x.room.library.status().unresolved, 1);
   assert(!x.room.library.date(songKey(track)));
+});
+
+test("Album pages use only the library, match artwork and leave playlist keys stable", async () => {
+  const track = {
+    title: "1. Daylight",
+    subtitle: "The Singers",
+    hint: "action_list",
+    item_key: "do-not-open",
+    image_key: "art",
+    album: { title: "Volume 4", artist: "The Singers", year: 1994 },
+  };
+  const levels = {
+    root: [{ title: "Bibliotheek", hint: "list", item_key: "lib" }],
+    lib: [
+      { title: "Albums", hint: "list", item_key: "albums" },
+      { title: "Playlists", hint: "list", item_key: "lists" },
+    ],
+    albums: [
+      { hint: "header", title: "Albums" },
+      { hint: "action", item_key: "shuffle" },
+      {
+        title: "Volume 4",
+        subtitle: "The Singers",
+        image_key: "art",
+        hint: "list",
+        item_key: "album",
+        release_year: 1994,
+      },
+    ],
+    lists: [{ title: "List", hint: "list", item_key: "tracks" }],
+    tracks: [track],
+  };
+  const { session, history } = fakeSession(levels);
+  const read = await albumReader(session);
+  assert.deepEqual((await read(0)).albums, []);
+  const page = await read(2);
+  assert(page.done);
+  assert.deepEqual(page.albums, [
+    {
+      album: "Volume 4",
+      albumArtist: "The Singers",
+      artwork: "art",
+      albumYear: 1994,
+    },
+  ]);
+  const { lists } = await playlistDirectory(session);
+  const { tracks } = await (await playlistReader(session, lists[0].id))();
+  assert.equal(tracks[0].albumYear, 1994);
+  assert.equal(tracks[0].album, "Volume 4");
+  assert.equal(tracks[0].albumArtist, "The Singers");
+  assert.equal(
+    songKey(tracks[0]),
+    songKey({ title: "Daylight", artist: "The Singers", artwork: "art" }),
+  );
+  assert(!history.some((k) => ["shuffle", "album", "do-not-open"].includes(k)));
+});
+const albumTrack = (title, artwork = "art", extra = {}) => ({
+  title,
+  artist: "Writer, The Singers",
+  artwork,
+  ...extra,
+});
+const albumRow = (album, artwork = "art", extra = {}) => ({
+  album,
+  artwork,
+  albumArtist: "The Singers",
+  ...extra,
+});
+const albumResponse = (album, year, extra = {}) => ({
+  title: album,
+  "primary-type": "Album",
+  "artist-credit": [{ name: "The Singers" }],
+  "first-release-date": String(year),
+  ...extra,
+});
+function albumFixture(tracks, albums, fetcher, other = []) {
+  const data = {
+    playlists: {
+      mode: "packs",
+      version: 7,
+      enabled: [pop, soul],
+      lists: [
+        { name: "Private favourites", id: pop, tracks },
+        { name: "Other", id: soul, tracks: other },
+      ],
+    },
+  };
+  const x = setup(data, fetcher, []);
+  x.player.playlistReader = () => assert.fail("No playlist refresh");
+  x.player.albumReader = async () => async () => ({
+    albums,
+    next: albums.length,
+    total: albums.length,
+    done: true,
+  });
+  x.player.select = () => assert.fail("No playback");
+  x.start = (options = {}) =>
+    x.run("playlist-sync", {
+      version: 7,
+      albumList: pop,
+      online: !!fetcher,
+      yearsOnly: true,
+      ...options,
+    });
+  x.date = (track) => x.room.library.date(songKey(track));
+  return x;
+}
+test("One album query resolves a group, preserves corrections, skips other lists and never transmits track names, playlist names or artwork", async () => {
+  const tracks = [
+    "Secret Song",
+    "Hidden Song",
+    "Manual",
+    "Existing",
+    "Fourth track",
+  ].map((title) => albumTrack(title, "private-key"));
+  const other = albumTrack("Not selected", "private-key");
+  let calls = 0;
+  const x = albumFixture(
+    tracks,
+    [albumRow("Volume 4", "private-key")],
+    async (href) => {
+      const url = new URL(href);
+      calls++;
+      assert.equal(url.pathname, "/ws/2/release-group");
+      assert.match(url.searchParams.get("query"), /releasegroup:"volume 4"/);
+      assert.doesNotMatch(
+        decodeURIComponent(href),
+        /private|song|manual|hidden|secret|writer/i,
+      );
+      const row = x.room.library.row(songKey(tracks[2]));
+      await x.run("year-save", {
+        key: row.key,
+        version: row.version,
+        year: 1987,
+      });
+      return Response.json({
+        "release-groups": [
+          albumResponse("Volume 4", 1994),
+          albumResponse("Volume 41", 2001),
+          albumResponse("Volume 4", 2006, {
+            "secondary-types": ["Compilation"],
+          }),
+          albumResponse("Volume 4", 2004, {
+            "artist-credit": [{ name: "Other Singers" }],
+          }),
+        ],
+      });
+    },
+    [other],
+  );
+  const original = { year: 1990, source: "Earlier suggestion", review: true };
+  x.room.library.playlists.hints[songKey(tracks[3])] = original;
+  await assert.rejects(
+    x.run(
+      "playlist-sync",
+      { albumList: pop, version: 7, yearsOnly: true },
+      guest,
+    ),
+    { status: 403 },
+  );
+  await assert.rejects(x.start({ albumList: "unknown" }));
+  await assert.rejects(x.start({ yearsOnly: false }));
+  await x.start();
+  const job = await x.finish();
+  assert.equal(calls, 1);
+  assert.equal(job.albumMissing, 0);
+  assert.equal(job.found, 3);
+  assert.equal(job.total, 1);
+  assert.deepEqual(
+    tracks.map((t) => x.date(t)?.year),
+    [1994, 1994, 1987, 1990, 1994],
+  );
+  assert(x.date(tracks[2]).verified);
+  assert(x.date(tracks[0]).review);
+  assert.match(x.date(tracks[0]).source, /MusicBrainz album · Volume 4/);
+  assert.equal(x.date(other), undefined);
+  assert.equal(x.data.playlists.mode, "packs");
+  assert.equal(x.data["pending-playlist-years"], null);
+  const again = setup(x.data, undefined, []);
+  assert.equal(again.room.library.date(songKey(tracks[0])).year, 1994);
+  assert.doesNotMatch(
+    JSON.stringify(x.room.snapshot(guest, true)),
+    /Private favourites|Volume 4|private-key|Hidden Song/,
+  );
+});
+test("Album lookup skips compilations, ambiguous artwork, conflicting dates, mismatched performers and special versions", async () => {
+  const tracks = [
+    albumTrack("One", "greatest"),
+    albumTrack("Two", "compilation"),
+    albumTrack("Three", "conflict"),
+    albumTrack("Four", "same-cover"),
+    albumTrack("Five", "artist"),
+    albumTrack("Six (Live)"),
+    albumTrack("Seven", "reissue"),
+    albumTrack("Eight", "different"),
+    albumTrack("Nine", "no-image"),
+  ];
+  const x = albumFixture(
+    tracks,
+    [
+      albumRow("Greatest Hits", "greatest"),
+      albumRow("Collection", "compilation"),
+      albumRow("Conflicting album", "conflict"),
+      albumRow("Volume 4", "same-cover"),
+      albumRow("Volume 5", "same-cover"),
+      albumRow("Unknown", "artist", { albumArtist: "Various Artists" }),
+      albumRow("Volume 3"),
+      albumRow("Volume 6 (2019 remaster)", "reissue"),
+      albumRow("Other", "different", { albumArtist: "Other Band" }),
+    ],
+    async (href) => {
+      assert.match(href, /conflicting/i);
+      return Response.json({
+        "release-groups": [
+          albumResponse("Conflicting album", 1990),
+          albumResponse("Conflicting album", 1991),
+        ],
+      });
+    },
+  );
+  await x.start();
+  const status = await x.finish();
+  assert.equal(status.total, 1);
+  assert.equal(status.found, 0);
+  assert.equal(status.albumMissing, tracks.length);
+  assert(!tracks.some((t) => x.date(t)));
+});
+test("Offline album lookup uses Roon metadata or agreeing tracks on one album, never two conflicting years", async () => {
+  const named = (title, album, year) =>
+    albumTrack(title, album, { album, albumArtist: "The Singers", year });
+  const tracks = [
+    albumTrack("A"),
+    named("One", "Birds", 1990),
+    named("Two", "Birds", 1990),
+    named("Three", "Birds"),
+    named("Blue", "Red", 1970),
+    named("Gold", "Red", 1971),
+    named("Silver", "Red"),
+    albumTrack("Solo", "solo", {
+      album: "Single record",
+      albumYear: 2000,
+      artist: "The Singers",
+    }),
+  ];
+  const x = albumFixture(tracks, [
+    albumRow("Volume 4", "art", { albumYear: 1994 }),
+  ]);
+  await x.start({ online: true, apple: true });
+  const result = await x.finish();
+  assert.equal(result.found, 3);
+  assert.equal(result.albumMissing, 1);
+  assert.deepEqual(
+    tracks.map((t) => x.date(t)?.year),
+    [1994, 1990, 1990, 1990, 1970, 1971, undefined, 2000],
+  );
+  assert(!x.data["pending-playlist-years"]);
+});
+test("Instrumental tracks in either language need an explicit original album date", async () => {
+  const tracks = [
+    albumTrack("One (Instrumental)"),
+    albumTrack("Two (Instrumentaal)"),
+    albumTrack("Three (Karaoke)"),
+    albumTrack("Four (Instrumental)", "second"),
+    albumTrack("Five (Instrumentaal)", "second"),
+    albumTrack("Six", "second", { year: 2001 }),
+    albumTrack("Seven", "second", { year: 2001 }),
+    albumTrack("Eight", "second"),
+    albumTrack("Nine (Instrumental)", "third"),
+  ];
+  const x = albumFixture(tracks, [
+    albumRow("Volume 4"),
+    albumRow("Volume 5", "second"),
+    albumRow("Volume 6", "third", { albumYear: 2002 }),
+  ]);
+  x.data["playlist-album-catalogue"] = [
+    { album: "Volume 4", artist: "The Singers", year: 2000 },
+  ];
+  await x.start();
+  assert.equal((await x.finish()).found, 4);
+  assert.deepEqual(
+    tracks.map((t) => x.date(t)?.year),
+    [2000, 2000, undefined, undefined, undefined, 2001, 2001, 2001, 2002],
+  );
+});
+test("Album pass survives restart for just the chosen list and uses iTunes only after a MusicBrainz miss", async () => {
+  const tracks = [albumTrack("First"), albumTrack("Second")],
+    seen = [];
+  const x = albumFixture(tracks, [albumRow("Volume 5")], async (href) => {
+    const url = new URL(href);
+    seen.push(url.hostname);
+    if (url.hostname === "musicbrainz.org")
+      return Response.json({ "release-groups": [] });
+    assert.equal(url.searchParams.get("entity"), "album");
+    return Response.json({
+      results: [
+        {
+          collectionType: "Album",
+          artistName: "The Singers",
+          collectionName: "Volume 5",
+          releaseDate: "1995-02-01",
+        },
+      ],
+    });
+  });
+  await x.start({ apple: true });
+  x.room.library.pause("", true);
+  assert.equal(x.data["pending-playlist-years"].albumList, pop);
+  x.room.library.job = null;
+  x.room.library.playlists.resumeYears();
+  const job = await x.finish();
+  assert.equal(job.appleFound, 2);
+  assert.deepEqual(seen, ["musicbrainz.org", "itunes.apple.com"]);
+  assert.equal(x.date(tracks[0]).year, 1995);
+  assert.equal(x.data["pending-playlist-years"], null);
+});
+
+test("Album lookup handles numbered titles in either order and keeps neighbouring volumes separate", async () => {
+  const tracks = [albumTrack("Little song"), albumTrack("Next song")];
+  const x = albumFixture(
+    tracks,
+    [albumRow("The Singers 43 - Happy Days")],
+    async () =>
+      Response.json({
+        "release-groups": [
+          albumResponse("Happy Days - 43", 2022),
+          albumResponse("Happy Days - 4", 1983),
+          albumResponse("43 - Other songs", 1991),
+          albumResponse("Happy Days", 2001),
+        ],
+      }),
+  );
+  await x.start();
+  assert.equal((await x.finish()).found, 2);
+  assert.equal(x.date(tracks[0]).year, 2022);
+});
+test("Album lookup discards a partial index and waits for all playback to stop before the next page", async () => {
+  const x = albumFixture([albumTrack("Song")], []);
+  x.room.demo = false;
+  x.room.open = false;
+  x.player.state = "paused";
+  const pages = [];
+  x.player.albumReader = async () => async (offset) => {
+    pages.push(offset);
+    if (offset) throw Error("Roon went away");
+    return {
+      albums: [albumRow("Only copy so far", "art", { albumYear: 1994 })],
+      next: 1,
+      total: 2,
+      done: false,
+    };
+  };
+  const lib = x.room.library;
+  lib.schedule = () => {};
+  await x.start();
+  await lib.step(lib.job);
+  assert.deepEqual(pages, [0]);
+  x.player.playing = () => true;
+  await lib.step(lib.job);
+  assert.match(lib.status().waiting, /Waiting for music/);
+  assert.deepEqual(pages, [0]);
+  x.player.playing = () => false;
+  await lib.step(lib.job);
+  await lib.step(lib.job);
+  assert.deepEqual(pages, [0, 1]);
+  assert.match(lib.status().problem, /Albums list/);
+  assert.equal(x.date(albumTrack("Song")), undefined);
+});
+
+test("A private cover can identify an unlisted album but cannot override Roon or uncertain artwork", async () => {
+  const tracks = [
+    albumTrack("A", "not-in-library"),
+    albumTrack("B", "not-in-library", { artist: "Wrong artist" }),
+    albumTrack("C", "conflict"),
+    albumTrack("D", "ambiguous"),
+    albumTrack("E", "duplicate"),
+    albumTrack("F", "not-in-library", { album: "Unrelated" }),
+  ];
+  const x = albumFixture(tracks, [
+    albumRow("Greatest Hits", "conflict"),
+    albumRow("Another Volume", "ambiguous"),
+    albumRow("Volume 4", "ambiguous"),
+  ]);
+  x.data["playlist-album-catalogue"] = [
+    ...["not-in-library", "conflict", "ambiguous", "duplicate"].map(
+      (artwork) => ({
+        album: "Volume 4",
+        artist: "The Singers",
+        year: 2000,
+        artwork,
+      }),
+    ),
+    {
+      album: "Volume 5",
+      artist: "The Singers",
+      year: 2001,
+      artwork: "duplicate",
+    },
+  ];
+  await x.start();
+  assert.equal((await x.finish()).found, 1);
+  assert.equal(x.date(tracks[0]).year, 2000);
+  assert(tracks.slice(1).every((track) => !x.date(track)));
+});
+test("An offline album catalogue keeps the artist, number, title and date together", async () => {
+  const x = albumFixture(
+    [
+      albumTrack("First"),
+      albumTrack("Second", "conflict"),
+      albumTrack("Third", "unrelated"),
+    ],
+    [
+      albumRow("The Singers 43 - Happy Days"),
+      albumRow("Volume 7", "conflict"),
+      albumRow("Volume 9", "unrelated"),
+    ],
+  );
+  x.data["playlist-album-catalogue"] = [
+    { album: "Happy days - 43", artist: "The Singers", year: 2022 },
+    { album: "Volume 7", artist: "The Singers", year: 1986 },
+    { album: "Volume 7", artist: "The Singers", year: 1987 },
+    { album: "Volume 9", artist: "A soloist", year: 1988 },
+  ];
+  await x.start();
+  const report = await x.finish();
+  assert.equal(report.found, 1);
+  assert.equal(report.albumMissing, 2);
+  assert.equal(x.date(albumTrack("First")).year, 2022);
+  assert.match(x.date(albumTrack("First")).source, /Local album catalogue/);
 });

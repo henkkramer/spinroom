@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Check, ListMusic, Pause, RefreshCw, Search, Save } from "lucide-react";
 import { api, message, type Track } from "./api";
 import { ErrorNote } from "./dialogs";
@@ -27,6 +27,10 @@ export type LibraryJob = {
   scope: string;
   deck: string;
   phase?: string;
+  albumList?: string;
+  albumMissing?: number;
+  albumRows?: number;
+  albumTotal?: number;
   running: boolean;
   paused: boolean;
   online?: boolean;
@@ -61,55 +65,93 @@ export function PlaylistProgress({
   dated: number;
 }) {
   const years = run.phase === "years";
+  const readingAlbums = run.phase === "albums";
   const complete = !run.paused && !run.running;
   const waiting = run.running && !!run.waiting;
   const retry = waiting && run.retrySeconds !== undefined;
   const idle = run.idleSeconds ?? 0;
   const stalled = run.running && !waiting && idle >= 30;
   const saved = run.saved ?? 0;
-  const partial = !!run.failed || !!run.unresolved;
+  const partial = !!run.failed || !!run.unresolved || !!run.problem;
   const title = run.paused
     ? "Sync paused"
     : complete
-      ? partial
-        ? "Sync finished with gaps"
-        : "Sync finished"
+      ? run.albumList
+        ? "Album lookup finished"
+        : partial
+          ? "Sync finished with gaps"
+          : "Sync finished"
       : retry
         ? "Waiting for " + (run.provider || "MusicBrainz")
         : waiting
           ? run.waiting
           : stalled
             ? "No recent progress"
-            : years
-              ? "Looking up missing years"
-              : run.done === run.total
-                ? "Checking saved years"
-                : "Reading playlists";
+            : readingAlbums
+              ? "Reading albums in Roon"
+              : run.albumList
+                ? "Finding album years"
+                : years
+                  ? "Looking up missing years"
+                  : run.done === run.total
+                    ? "Checking saved years"
+                    : "Reading playlists";
   const perList = !years && !complete && !!run.entries;
-  const value = perList ? (run.position ?? 0) : run.done;
-  const max = perList ? run.entries! : run.total;
-  const pct = max ? Math.min(100, Math.floor((value * 100) / max)) : 0;
-  const label = years
-    ? "Year lookups"
+  const value = readingAlbums
+    ? (run.albumRows ?? 0)
     : perList
-      ? "Playlist entries"
-      : "Playlists";
-  const status = years
-    ? count(run.done) +
-      " of " +
-      count(run.total) +
-      " checked · " +
-      count(run.found ?? 0) +
-      " found"
-    : run.listName
-      ? "Playlist " + (run.done + 1) + " of " + run.total + " · " + run.listName
-      : run.done -
-        (run.failed || 0) +
+      ? (run.position ?? 0)
+      : run.done;
+  const max = readingAlbums
+    ? (run.albumTotal ?? 0)
+    : perList
+      ? run.entries!
+      : run.total;
+  const pct = max ? Math.min(100, Math.floor((value * 100) / max)) : 0;
+  const label = run.albumList
+    ? "Albums"
+    : years
+      ? "Year lookups"
+      : perList
+        ? "Playlist entries"
+        : "Playlists";
+  const status = run.albumList
+    ? run.listName +
+      " · " +
+      (readingAlbums
+        ? count(value) + " album entries read"
+        : complete
+          ? count(run.found ?? 0) +
+            " songs dated · " +
+            count(run.albumMissing ?? 0) +
+            " still missing"
+          : count(run.done) +
+            " of " +
+            count(run.total) +
+            " albums checked · " +
+            count(run.found ?? 0) +
+            " songs dated")
+    : years
+      ? count(run.done) +
         " of " +
-        run.total +
-        " " +
-        (run.total === 1 ? "playlist" : "playlists") +
-        " saved";
+        count(run.total) +
+        " checked · " +
+        count(run.found ?? 0) +
+        " found"
+      : run.listName
+        ? "Playlist " +
+          (run.done + 1) +
+          " of " +
+          run.total +
+          " · " +
+          run.listName
+        : run.done -
+          (run.failed || 0) +
+          " of " +
+          run.total +
+          " " +
+          (run.total === 1 ? "playlist" : "playlists") +
+          " saved";
   return (
     <section
       className={
@@ -148,14 +190,23 @@ export function PlaylistProgress({
       {!years && !perList && run.read ? (
         <p>{count(run.read)} tracks read</p>
       ) : null}
-      <div className="syncCounts">
-        <span>
-          <strong>{count(saved)}</strong> {saved === 1 ? "card" : "cards"} saved
-        </span>
-        <span>
-          <strong>{count(dated)}</strong> with years
-        </span>
-      </div>
+      {!run.albumList && (
+        <div className="syncCounts">
+          <span>
+            <strong>{count(saved)}</strong> {saved === 1 ? "card" : "cards"}{" "}
+            saved
+          </span>
+          <span>
+            <strong>{count(dated)}</strong> with years
+          </span>
+        </div>
+      )}
+      {run.albumList && complete && !!run.albumMissing && (
+        <p>
+          Check the remaining songs in Review years. Spinroom skips uncertain
+          albums.
+        </p>
+      )}
       {years && run.apple && (
         <p>
           {run.running && !waiting && run.provider
@@ -181,6 +232,8 @@ export function PlaylistProgress({
         <p>
           No update for {elapsed(idle)}. Pause and resume if this continues.
         </p>
+      ) : !complete && readingAlbums ? (
+        <p>Matching playlist artwork and performers to your Roon albums.</p>
       ) : !complete && !years && run.listName ? (
         <p>Cards appear when the whole playlist has been read.</p>
       ) : years && !complete ? (
@@ -224,6 +277,7 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
       enabled.length !== data.enabled.length ||
       enabled.some((id) => !data.enabled.includes(id)));
   const locked = busy || job?.running;
+  const panel = useRef<HTMLElement>(null);
   const sourceLocked = busy || (!!job?.running && run?.phase !== "years");
   function accept(next: Selection) {
     setData(next);
@@ -273,7 +327,10 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
     run?.phase === "tracks" ? run.done : 0,
     data?.version,
   ]);
-  async function submit(action: "save" | "sync" | "pause" | "years") {
+  async function submit(
+    action: "save" | "sync" | "pause" | "years",
+    albumList?: string,
+  ) {
     if (busy || !data) return;
     setBusy(true);
     notify("");
@@ -296,10 +353,12 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
       if (action === "sync" || action === "years") {
         await api("playlist-sync", {
           yearsOnly: action === "years",
+          albumList,
           version: next.version,
           online: online && next.online,
           apple: online && next.online && apple,
         });
+        if (albumList) panel.current?.scrollIntoView({ block: "start" });
         notify("");
       }
     } catch (e) {
@@ -345,8 +404,13 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
     .sort((a, b) => a.name.localeCompare(b.name));
   const canSave = mode !== "playlists" || enabled.length > 0;
   const dated = songs.filter((t) => t.date).length;
+  const resume =
+    run?.paused &&
+    !dirty &&
+    run.online === (online && data?.online) &&
+    !!run.apple === (online && apple);
   return (
-    <section className="packPanel listPanel">
+    <section ref={panel} className="packPanel listPanel">
       {run && <PlaylistProgress run={run} dated={dated} />}
       <div className="drawSource">
         <div>
@@ -454,15 +518,19 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
           <button
             className="primary"
             disabled={!!locked || !enabled.length}
-            onClick={() => submit("sync")}
+            onClick={() =>
+              resume && run?.albumList
+                ? submit("years", run.albumList)
+                : submit("sync")
+            }
           >
             <RefreshCw size={16} />
             {dirty
               ? "Save & sync"
-              : run?.paused &&
-                  run.online === (online && data?.online) &&
-                  !!run.apple === (online && apple)
-                ? "Resume sync"
+              : resume
+                ? run?.albumList
+                  ? "Resume album lookup"
+                  : "Resume sync"
                 : "Sync playlists"}
           </button>
         )}
@@ -493,8 +561,7 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
                 disabled={!!locked}
                 onChange={(e) => setOnline(e.target.checked)}
               />{" "}
-              Look up missing years on MusicBrainz using song titles and
-              artists.
+              Look up missing years on MusicBrainz by song or album and artist.
             </label>
             {online && (
               <label>
@@ -504,8 +571,8 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
                   disabled={!!locked}
                   onChange={(e) => setApple(e.target.checked)}
                 />{" "}
-                Also search Apple’s iTunes catalogue by song title and artist
-                when MusicBrainz is busy or has no match.
+                Also search Apple’s iTunes catalogue when MusicBrainz is busy or
+                has no match.
               </label>
             )}
           </>
@@ -516,6 +583,15 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
           <p>
             Sync waits for all Roon zones to stop playing. Disabled lists keep
             their songs and years.
+          </p>
+        )}
+        {songs.length > dated && !dirty && (
+          <p>
+            Use <strong>Find by album</strong> on a playlist to fill missing
+            years. Check suggestions for singles released before the album.
+            {online &&
+              data?.online &&
+              " This sends album titles and artists to the selected services."}
           </p>
         )}
         {!run && !dirty && !!enabled.length && !songs.length && data && (
@@ -603,6 +679,16 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
                 {on && sources.has(deck) && (
                   <button className="textBtn" onClick={() => review(deck)}>
                     Review years
+                  </button>
+                )}
+                {on && !dirty && (l.count ?? 0) > (stats.get(deck) || 0) && (
+                  <button
+                    className="textBtn"
+                    disabled={!!locked}
+                    aria-label={"Find by album for " + l.name}
+                    onClick={() => submit("years", l.id)}
+                  >
+                    Find by album
                   </button>
                 )}
               </div>
