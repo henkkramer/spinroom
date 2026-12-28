@@ -29,6 +29,10 @@ export type Rules = {
   seller?: boolean;
   readAloud?: boolean;
   finalCredits?: boolean;
+  stackVote?: boolean;
+  multiplier?: number;
+  uses?: number;
+  suddenDeath?: boolean;
   piles?: boolean;
   pileNames?: string[];
   trade?: boolean;
@@ -120,6 +124,8 @@ export type Session = {
   disputed?: boolean;
   correctable?: boolean;
   tie?: boolean;
+  multiplier?: number;
+  balances?: { team: string; left: number }[];
   available?: string[];
   titles?: string[];
   slide?: number;

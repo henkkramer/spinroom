@@ -67,7 +67,7 @@ export function clockScores(
   check(
     ["", "fixed", "earn"].includes(mode) &&
       ["", "artist", "title", "both"].includes(credits) &&
-      [0, 1, 3, 5].includes(level) &&
+      [0, 1, 3, 5, 8].includes(level) &&
       Number.isSafeInteger(offset) &&
       offset >= 0,
     "Check the high score filters.",
@@ -93,11 +93,16 @@ export function clockScores(
 
 // A run's starting pool can be much larger than the songs actually heard.
 // Compare the enabled IDs without retaining IDs or exposing them to a TV.
-export function clockSelection(library, rules, device) {
+export function clockSelection(library, rules, device, pool) {
   const { mode, enabled } = library.playlists.saved;
-  const decks =
-    mode === "playlists" ? [] : library.decks.map((d) => d.id).sort();
-  const lists = mode === "packs" ? [] : [...enabled].sort();
+  const decks = (
+    pool?.packs ?? (mode === "playlists" ? [] : library.decks.map((d) => d.id))
+  )
+    .slice()
+    .sort();
+  const lists = (pool?.lists ?? (mode === "packs" ? [] : enabled))
+    .slice()
+    .sort();
   const key = createHash("sha256")
     .update(
       JSON.stringify([

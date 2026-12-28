@@ -75,7 +75,11 @@ export function episode(b: Board, r: Rules) {
         : "Round " + s.roundNumber + " of " + (r.rounds ?? 3),
       "Most points wins",
     ];
-  if (r.style === "close" && s.tie && s.phase !== "result")
+  if (
+    r.style === "close" &&
+    s.tie &&
+    (s.phase !== "result" || s.done > (s.goal ?? 8))
+  )
     return ["Tiebreak", "Closest year"];
   if (r.style === "selectors") {
     if (s.phase === "nominate") return ["Private picks"];
@@ -317,7 +321,7 @@ function CloseCall({ s, b, rules }: Stage) {
                 </div>
                 <div>
                   {guess} {margin ? "±" + margin : "exact"}
-                  {double && <b>×2</b>}
+                  {double && <b>×{s.multiplier ?? 2}</b>}
                 </div>
                 <div className="tvRuler">
                   <span
@@ -334,10 +338,7 @@ function CloseCall({ s, b, rules }: Stage) {
                 <strong>
                   {points == null
                     ? ""
-                    : s.tie &&
-                        s.done === 8 &&
-                        b.winner &&
-                        rows.every((a) => a.points === 0)
+                    : s.tie && s.done > (s.goal ?? 8)
                       ? distance + "y"
                       : "+" + points}
                 </strong>
@@ -382,7 +383,13 @@ function Stack({ b, rules, s }: Stage) {
           <Fit>{s.current + " · Bank or risk it?"}</Fit>
         </div>
       )}
-      {s.phase === "credits" ? (
+      {s.phase === "stackVote" ? (
+        <strong>
+          Teams voting · {s.locked} / {s.total}
+        </strong>
+      ) : s.phase === "stackTie" ? (
+        <strong>Tied vote · Host decides</strong>
+      ) : s.phase === "credits" ? (
         <strong>Check the artist and title</strong>
       ) : s.summary ? (
         <strong>
@@ -421,7 +428,7 @@ function Stack({ b, rules, s }: Stage) {
           </Fit>
         </div>
       ) : (
-        s.phase !== "credits" && (
+        !["credits", "stackVote", "stackTie"].includes(s.phase) && (
           <div className="tvSmall">
             <Fit>{next}</Fit>
           </div>

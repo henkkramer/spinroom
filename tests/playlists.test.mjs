@@ -1521,3 +1521,51 @@ test("An offline album catalogue keeps the artist, number, title and date togeth
   assert.equal(x.date(albumTrack("First")).year, 2022);
   assert.match(x.date(albumTrack("First")).source, /Local album catalogue/);
 });
+
+test("Game selection keeps sync inventory, filters shared playlist tracks and survives reload", async (t) => {
+  const { room, data, run, select, sync } = setup();
+  t.after(() => room.clock?.close());
+  await run("mode", { mode: "cards" });
+  await select([pop, soul], "both");
+  await sync();
+  const saved = structuredClone(data.playlists);
+  const loaded = await run("game-sources");
+  assert.equal(loaded.options.length, 3);
+  assert(!JSON.stringify(loaded).includes(pop));
+  const playlist = loaded.options.find(
+    (x) => x.kind === "playlist" && x.name !== "Dance floor",
+  );
+  assert(playlist);
+  await assert.rejects(run("game-sources", {}, guest));
+  const change = { version: loaded.version, tokens: [playlist.token] };
+  await assert.rejects(run("game-sources-save", change, guest));
+  await assert.rejects(run("game-sources-save", { ...change, tokens: [pop] }));
+  const next = await run("game-sources-save", change);
+  await assert.rejects(run("game-sources-save", change));
+  assert.deepEqual(
+    next.options.filter((x) => x.selected).map((x) => x.name),
+    [playlist.name],
+  );
+  assert.equal(room.table.readyCount(), 3);
+  assert(room.table.pool().every((x) => x.track.playlist === soul));
+  assert(room.table.pool(true, true).every((x) => x.track.playlist === soul));
+  assert.deepEqual(data.playlists, saved);
+  await assert.rejects(
+    run("scan", { code: "hitstergame.com/nl/90001" }),
+    /outside the game selection/,
+  );
+  const reload = setup(data);
+  assert.equal(reload.room.table.pool().length, 3);
+  const state = await reload.run("game-sources");
+  await reload.run("game-sources-save", {
+    version: state.version,
+    tokens: null,
+  });
+  assert.equal(reload.room.table.readyCount(), 7); // Shared recordings count once across packs and lists.
+  await run("draw");
+  await assert.rejects(
+    run("game-sources-save", { version: next.version, tokens: null }),
+    /Finish the current/,
+  );
+  assert(!JSON.stringify(room.snapshot(guest, true)).includes(playlist.name));
+});

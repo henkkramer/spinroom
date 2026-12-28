@@ -267,7 +267,7 @@ export function GameForm({
     ((rules.challenges || rules.reveal === "opponents" || rules.rotateWord) &&
       names.length < 2);
   function option(k: keyof Rules, label: string, detail: string) {
-    const checked = !!rules[k];
+    const checked = rules[k] === undefined ? k === "suddenDeath" : !!rules[k];
     return (
       <>
         <button
@@ -315,7 +315,7 @@ export function GameForm({
         <button
           type="button"
           key={v}
-          aria-pressed={(rules[k] ?? values[0]) === v}
+          aria-pressed={(rules[k] ?? (k === "bonus" ? 5 : values[0])) === v}
           onClick={() => setRules({ ...rules, [k]: v })}
         >
           {labels[i]}
@@ -650,8 +650,8 @@ export function GameForm({
                         : opts(
                             "bonus",
                             "Start with 60 seconds",
-                            [3, 1, 5],
-                            ["Medium +3", "Hard +1", "Easy +5"],
+                            [3, 5, 8],
+                            ["Hard +3", "Medium +5", "Easy +8"],
                           )}
                       {opts(
                         "credits",
@@ -663,6 +663,53 @@ export function GameForm({
                         "rotateWord",
                         "Pass the final word",
                         "Everyone can help. After each card, the next name in People gets the final say. Only that caller buzzes, answers and flips. Pass the phone to them if you share one.",
+                      )}
+                    </>
+                  )}
+                  {rules.style === "close" && (
+                    <>
+                      {(["rounds", "multiplier", "uses"] as const).map(
+                        (key, i) => {
+                          const label = [
+                            "Rounds",
+                            "Multiplier ×",
+                            "Uses per team",
+                          ][i];
+                          return (
+                            <label className="targetField closeField" key={key}>
+                              {label}
+                              <input
+                                type="number"
+                                aria-label={label}
+                                min={[1, 2, 0][i]}
+                                max={i === 2 ? (rules.rounds ?? 8) : undefined}
+                                step="1"
+                                required
+                                inputMode="numeric"
+                                value={
+                                  Number.isNaN(rules[key])
+                                    ? ""
+                                    : (rules[key] ?? [8, 2, 1][i])
+                                }
+                                onChange={(e) =>
+                                  setRules({
+                                    ...rules,
+                                    [key]: e.target.valueAsNumber,
+                                  })
+                                }
+                              />
+                            </label>
+                          );
+                        },
+                      )}
+                      <small>
+                        Boost a sealed guess before the reveal. A miss spends a
+                        use too. Choose 0 uses to play without multipliers.
+                      </small>
+                      {option(
+                        "suddenDeath",
+                        "Sudden death",
+                        "Tied leaders guess exact years on fresh songs. Closest stays in until one team wins. Switch off to share first place.",
                       )}
                     </>
                   )}
@@ -705,6 +752,15 @@ export function GameForm({
                         "Change every third card",
                         "Name the artist and title on cards 3, 6, 9 and so on in each stack. All other cards ask for the decade.",
                       )}
+                      {rules.finalCredits &&
+                        option(
+                          "stackVote",
+                          "Other teams vote",
+                          "One vote per rival team on artist and title. The host breaks ties." +
+                            (single
+                              ? " On one phone the host enters each vote."
+                              : ""),
+                        )}
                     </>
                   )}
                   {rules.style === "bluff" &&

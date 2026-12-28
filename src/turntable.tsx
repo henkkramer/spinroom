@@ -52,6 +52,8 @@ function discState(b: Board | undefined, style?: Rules["style"]) {
   if (
     c?.phase === "check" ||
     s?.phase === "credits" ||
+    s?.phase === "stackTie" ||
+    s?.phase === "stackVote" ||
     b?.songCheck === "pending"
   )
     return { label: "Checking", icon: Check };
@@ -245,13 +247,18 @@ function partyNote(s: Session, style: Rules["style"], team: string) {
   if (style === "close") {
     const bet = s.lines?.find((x) => x.team === team);
     if (!bet) return "";
-    if (bet.points === undefined) return bet.double ? "Double" : "Sealed";
+    if (bet.points === undefined)
+      return bet.double ? "×" + (s.multiplier ?? 2) : "Sealed";
     if (!bet.points)
       return (bet.distance ?? 0) > (bet.margin ?? 0)
         ? bet.distance! - bet.margin! + " outside"
         : "Exact";
     return (
-      (bet.double ? "Double" : bet.margin ? "Within ±" + bet.margin : "Exact") +
+      (bet.double
+        ? "×" + (s.multiplier ?? 2)
+        : bet.margin
+          ? "Within ±" + bet.margin
+          : "Exact") +
       " · +" +
       bet.points
     );

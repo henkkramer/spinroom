@@ -1,3 +1,4 @@
+import { usePages, Filters } from "./admin-pages";
 import { useEffect, useRef, useState } from "react";
 import { Check, ListMusic, Pause, RefreshCw, Search, Save } from "lucide-react";
 import { api, message, type Track } from "./api";
@@ -251,12 +252,19 @@ export function PlaylistProgress({
 }
 
 type Props = {
+  active?: boolean;
   rows: { lists?: string[]; date?: { year: number } }[];
   job?: LibraryJob | null;
   reload: () => void;
   review: (list: string) => void;
 };
-export function PlaylistPanel({ job, rows, reload, review }: Props) {
+export function PlaylistPanel({
+  job,
+  rows,
+  reload,
+  review,
+  active = true,
+}: Props) {
   const [data, setData] = useState<Selection>();
   const [enabled, setEnabled] = useState<string[]>([]);
   const [mode, setMode] = useState<Mode>("packs");
@@ -266,9 +274,8 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [query, filter] = useState("");
-  const [limit, setLimit] = useState(48);
   const [only, showOnly] = useState(false);
-  useEffect(() => setLimit(48), [query, only]);
+
   const [sample, preview] = useState<{ id: string; tracks: Track[] }>();
   const run = job?.scope === "playlists" ? job : null;
   const dirty =
@@ -402,6 +409,11 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
         l.name.toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
+  const { visible: pageRows, pager } = usePages(
+    visible,
+    JSON.stringify([only, query]),
+    24,
+  );
   const canSave = mode !== "playlists" || enabled.length > 0;
   const dated = songs.filter((t) => t.date).length;
   const resume =
@@ -411,13 +423,13 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
     !!run.apple === (online && apple);
   return (
     <section ref={panel} className="packPanel listPanel">
-      {run && <PlaylistProgress run={run} dated={dated} />}
+      {active && run && <PlaylistProgress run={run} dated={dated} />}
       <div className="drawSource">
         <div>
-          <h2>Random card source</h2>
+          <h2>Library defaults</h2>
           <p>
-            Used for random draws and Timeline starters. You can still scan
-            printed cards.
+            Used for random cards and Timeline starters when Game selection
+            follows library defaults. A custom selection takes priority.
           </p>
         </div>
         <div
@@ -447,8 +459,8 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
       </div>
       {mode === "packs" && enabled.length > 0 && (
         <p className="sourceNotice">
-          Random card uses <strong>packs only</strong>. Choose Playlists or Both
-          and save to include these songs.
+          Default draws use <strong>packs only</strong>. Choose Playlists or
+          Both and save to include these songs.
         </p>
       )}
       <div className="packFilter">
@@ -620,7 +632,7 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
         </p>
       )}
       <div className="packGrid">
-        {visible.slice(0, limit).map((l) => {
+        {pageRows.map((l) => {
           const on = selected.has(l.id),
             deck = "Roon/" + l.id;
           return (
@@ -708,14 +720,173 @@ export function PlaylistPanel({ job, rows, reload, review }: Props) {
           );
         })}
       </div>
-      {visible.length > limit && (
-        <button
-          className="soft listMore"
-          onClick={() => setLimit((n) => n + 48)}
-        >
-          Show more · {visible.length - limit} remaining
-        </button>
+      {pager}
+    </section>
+  );
+}
+
+export function AlbumsPanel({ job, rows, reload, review }: Props) {
+  const [lists, update] = useState<Selection>(),
+    [tab, choose] = useState("All"),
+    [query, search] = useState("");
+  const [online, setOnline] = useState(!!job?.albumList && !!job.online),
+    [apple, setApple] = useState(!!job?.albumList && !!job.apple);
+  const [busy, working] = useState(false),
+    [error, warn] = useState("");
+  useEffect(() => {
+    let here = true;
+    api<Selection>("playlists")
+      .then((result) => {
+        if (here) update(result);
+      })
+      .catch((e) => {
+        if (here) warn(message(e));
+      });
+    return () => {
+      here = false;
+    };
+  }, [job?.running]);
+  const run = job?.albumList ? job : undefined;
+  const stats = new Map<string, { count: number; missing: number }>();
+  for (const r of rows)
+    for (const id of r.lists ?? []) {
+      const value = stats.get(id) ?? { count: 0, missing: 0 };
+      value.count++;
+      if (!r.date) value.missing++;
+      stats.set(id, value);
+    }
+  const enabled =
+    lists?.options.filter(
+      (l) => lists.enabled.includes(l.id) && stats.has("Roon/" + l.id),
+    ) ?? [];
+  const filtered = enabled.filter(
+    (l) =>
+      (tab === "All" ||
+        (tab === "Missing years") === !!stats.get("Roon/" + l.id)?.missing) &&
+      l.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  const { visible, pager } = usePages(filtered, tab + query, 12);
+  async function submit(albumList?: string) {
+    working(true);
+    warn("");
+    try {
+      if (!albumList) await api("match-pause");
+      else
+        await api("playlist-sync", {
+          version: lists?.version,
+          albumList,
+          yearsOnly: true,
+          online: online && lists?.online,
+          apple: online && apple && lists?.online,
+        });
+      reload();
+    } catch (e) {
+      warn(message(e));
+    } finally {
+      working(false);
+    }
+  }
+  return (
+    <section className="albumPanel">
+      {run && (
+        <PlaylistProgress
+          run={run}
+          dated={rows.filter((x) => x.lists && x.date).length}
+        />
       )}
+      {job?.running && (
+        <div className="adminRow">
+          <span>
+            {run ? "Album lookup in progress" : "Another sync is running"}
+          </span>
+          <button className="soft" disabled={busy} onClick={() => submit()}>
+            Pause sync
+          </button>
+        </div>
+      )}
+      {lists?.online && (
+        <div className="albumChoices">
+          <label>
+            <input
+              type="checkbox"
+              checked={online}
+              disabled={busy || job?.running}
+              onChange={(e) => setOnline(e.target.checked)}
+            />
+            Search MusicBrainz
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={online && apple}
+              disabled={!online || busy || job?.running}
+              onChange={(e) => setApple(e.target.checked)}
+            />
+            Also search Apple
+          </label>
+          <p>
+            Roon and saved album dates are checked first. Online lookup sends
+            the album title and artist to the selected services.
+          </p>
+        </div>
+      )}
+      <Filters
+        {...{ query, search, choose }}
+        label="Find a synced playlist"
+        active={tab}
+        tabs={["All", "Missing years", "Complete"]}
+      />
+      {error && (
+        <p role="alert" className="adminError">
+          {error}
+        </p>
+      )}
+      {!lists && !error && <p>Loading saved playlists…</p>}
+      {lists && !visible.length && (
+        <p>
+          {enabled.length
+            ? "No playlists match these filters."
+            : "Sync a playlist on the Playlists page first."}
+        </p>
+      )}
+      {visible.map((l) => {
+        const deck = "Roon/" + l.id,
+          { count, missing } = stats.get(deck)!;
+        return (
+          <article className="adminRow" key={l.id}>
+            <div>
+              <small>Roon playlist</small>
+              <strong>{l.name}</strong>
+              <p>
+                {count - missing} of {count} songs dated · {missing} missing
+              </p>
+            </div>
+            <div>
+              <button
+                className="soft"
+                type="button"
+                onClick={() => review(deck)}
+              >
+                Review years
+              </button>
+              {!!missing && (
+                <button
+                  className="primary"
+                  type="button"
+                  disabled={busy || job?.running}
+                  aria-label={"Find by album for " + l.name}
+                  onClick={() => submit(l.id)}
+                >
+                  {run?.paused && run.albumList === l.id
+                    ? "Resume album lookup"
+                    : "Find by album"}
+                </button>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {pager}
     </section>
   );
 }

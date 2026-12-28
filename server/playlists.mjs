@@ -61,7 +61,12 @@ export class Playlists {
             lists: [],
           });
         }
-        this.items.get(key).lists.push(listDeck(list.id));
+        const item = this.items.get(key);
+        if (!item.lists.includes(listDeck(list.id))) {
+          if (item.lists.length)
+            (item.alternates ??= []).push({ ...row, playlist: list.id });
+          item.lists.push(listDeck(list.id));
+        }
       }
     }
     this.library.cards.playlistTracks = tracks;

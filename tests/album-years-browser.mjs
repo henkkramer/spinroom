@@ -101,6 +101,10 @@ try {
   };
   await host.goto(url);
   await host.getByText("3 synced · 0 with years").waitFor();
+  await tap("Albums");
+  await host
+    .getByRole("checkbox", { name: "Search MusicBrainz", exact: true })
+    .check();
   await host.getByRole("checkbox", { name: /Also search Apple/ }).check();
   await shot("album-start");
   await tap("Find by album for Dance floor");
@@ -111,7 +115,7 @@ try {
   await host
     .getByText("Dance floor · 2 songs dated · 1 still missing")
     .waitFor();
-  await host.getByText("3 synced · 2 with years").waitFor();
+  await host.getByText("2 of 3 songs dated · 1 missing").waitFor();
   assert.deepEqual(seen, ["musicbrainz.org", "itunes.apple.com"]);
   await shot("album-result");
   await tap("Review years");

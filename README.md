@@ -257,13 +257,28 @@ Sync after editing or reordering a list in Roon. Spinroom checks the expected ti
 Tap the lock and open **Host settings → Card library → Packs** or visit `/?admin=1&panel=matches&packs=1` on your own server. A new installation starts with no packs enabled. Upgrades keep the existing selection.
 
 1. With online lookups enabled, Spinroom reads the [publisher’s pack index](https://hitster.jumboplay.com/hitster-assets/gameset_database.json). Search by market, name or code. Tick each pack you own. Unsaved selections and filters survive switching between the three library tabs. Save before reloading or leaving the page. **Refresh list** picks up new editions. The last successful list remains available offline.
-2. **Save packs** changes the active library and random draw pool without searching Roon. Unticking a pack keeps its recordings, manual matches and years in your private storage. Re-enable it to use them again. A direct scan still works independently of the draw pool.
+2. **Save packs** changes the active library and random draw pool without searching Roon. Unticking a pack keeps its recordings, manual matches and years in your private storage. Re-enable it to use them again. With library defaults, a direct scan still works independently of the draw pool.
 3. Expand **Sync to Roon**, choose one enabled pack or all of them and tap **Sync to Roon** (or **Save & sync to Roon**). Spinroom looks up unresolved recordings and missing years. It never adds albums to Roon or starts playback. Pair Roon and choose a zone first. The job waits while music is playing, a private receiver is active or playlist requests are open. You can pause and resume it.
 4. Use **Recordings** to approve alternatives and **Card years** to correct dates. A recording’s release date can belong to a reissue. These dates are marked for review. Saved manual links and confirmed years take priority. Some cards have missing or unavailable metadata.
 
 The catalogue and current selection are stored in `pack-directory.json` and `enabled-packs.json`. To supply custom initial ranges, set `CARD_DECKS` before first launch as shown in `.env.example`. Each edition has a display ID, a name, its QR region and edition identifier, a count and optionally a first number (`start`, default 1).
 
 ### Card library
+
+The Home library follows a six-page structure. Keep this order and the existing bookmarked links when extending the admin interface. The first page controls a room’s playable set. The other five manage the underlying inventory. **Game flags** is an inbox shared across the pages.
+
+| Page | What the host does |
+|---|---|
+| 1 · Game selection | Pick enabled packs and synced playlists, filter or select several, then save for this room. Use **Follow library defaults** to return to the source mode on Playlists. |
+| 2 · Playlists | Import or refresh Roon lists and track sync progress. Choose the default draw source for rooms following library defaults. |
+| 3 · Packs | Refresh the Hitster catalogue, enable owned packs and update their cards. |
+| 4 · Recordings | Match to Roon, audition suggestions and approve or replace a recording. |
+| 5 · Albums | Find missing playlist dates from albums. Online providers are optional. |
+| 6 · Card years | Compare suggestions and approve or correct dates. |
+
+A saved game selection limits random draws, starters and scans. It leaves the music inventory intact. The Home selection survives restarts. A private listening room has its own temporary selection. When the library defaults apply, scans remain independent of the draw source. Finish a live card or clock run before changing its selection. Newly enabled sources join the default pool according to the source mode. Add them explicitly to custom selections.
+
+After a reveal, open **Table tools → Flag a song or year** to save a private note without changing the score. Disputed or corrected dates, uncertain piles and set-aside recordings also appear in **Game flags**. A flag does not change library metadata. Review the song or date, then resolve the flag. **Return to play** releases a set-aside recording. Back up `game-flags.json` and `held-recordings.json` with the room settings.
 
 Open **Host settings → Card library → Recordings** or bookmark `/?admin=1&panel=matches`. The library is host-only. Each card is identified by its edition and printed number.
 

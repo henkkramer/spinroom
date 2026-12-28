@@ -19,6 +19,7 @@ export class Extras {
     this.room = table.room;
     this.home = this.room.home ?? this.room;
     this.files = this.home.reviewData ??= {
+      flags: this.home.store.read("game-flags", {}),
       holds: this.home.store.read("held-recordings", {}),
       piles: this.home.store.read("pile-labels", {}),
     };
@@ -43,6 +44,73 @@ export class Extras {
       (this.pendingTrade && !this.table.live)
     );
   }
+  flag(kind, key, note, year) {
+    // A guest-hosted session has no write access to Home. Private picks
+    // are intentionally erased at the end of Secret Selectors.
+    if (this.room.delegated || key.startsWith("private:")) return;
+    const source =
+      this.card?.key === key
+        ? this.table.answer(true)
+        : this.room.cards.source(key);
+    const id = kind + "/" + key;
+    const flags = {
+      ...this.files.flags,
+      [id]: {
+        key,
+        kind,
+        note,
+        year,
+        ...(source && summary(source)),
+        at: Date.now(),
+        stamp: randomUUID(),
+      },
+    };
+    this.home.store.save("game-flags", flags);
+    this.files.flags = flags;
+    this.home.mappingVersion++;
+    this.home.changed();
+  }
+  review(change) {
+    if (change) {
+      const { id, stamp } = change;
+      const current = this.review(null).flags.find((f) => f.id === id);
+      valid(
+        current && current.stamp === stamp,
+        "This flag changed. Refresh game flags.",
+      );
+      if (current.kind === "held") this.releaseHold(current.key);
+      else {
+        const flags = { ...this.files.flags };
+        delete flags[id];
+        this.home.store.save("game-flags", flags);
+        this.files.flags = flags;
+      }
+      this.home.mappingVersion++;
+      this.home.changed();
+    }
+    const flags = Object.entries(this.files.flags).map(([id, f]) => ({
+      id,
+      ...f,
+    }));
+    for (const [key, h] of Object.entries(this.files.holds))
+      flags.push({
+        id: "held/" + key,
+        kind: "held",
+        key,
+        ...h,
+        stamp: h.stamp ?? JSON.stringify(h),
+      });
+    return { flags: flags.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)) };
+  }
+  releaseHold(key) {
+    valid(this.held(key));
+    const holds = { ...this.files.holds };
+    delete holds[key];
+    this.home.store.save("held-recordings", holds);
+    this.files.holds = holds;
+    this.room.library.readyCache = undefined;
+    this.home.changed();
+  }
   held(key) {
     return Object.hasOwn(this.files.holds, key);
   }
@@ -63,6 +131,8 @@ export class Extras {
     valid(!this.held(key), "This recording is set aside for review.");
     valid(!this.exposed.has(key), "This card has been seen. Scan a new card.");
     if (!this.eligible(key)) {
+      if (!this.files.piles[key] && this.room.library.items.has(key))
+        this.flag("pile", key, "Check the printed pile");
       this.uncertain = key;
       this.room.changed();
       valid(
@@ -205,7 +275,12 @@ export class Extras {
       );
       const holds = {
         ...this.files.holds,
-        [card.key]: { ...summary(t.answer()), note: hold },
+        [card.key]: {
+          ...summary(t.answer()),
+          note: hold,
+          at: Date.now(),
+          stamp: randomUUID(),
+        },
       };
       this.home.store.save("held-recordings", holds);
       this.files.holds = holds;
@@ -577,6 +652,8 @@ export class Extras {
         const labels = { ...this.files.piles, [key]: b.pile };
         this.home.store.save("pile-labels", labels);
         this.files.piles = labels;
+        const flag = this.files.flags["pile/" + key];
+        if (flag) this.review({ id: "pile/" + key, stamp: flag.stamp });
         this.uncertain = null;
         break;
       }
@@ -592,19 +669,32 @@ export class Extras {
         valid(this.canUndo && b.confirm === true);
         await this.restore();
         break;
+      case "flag":
+        valid(
+          !r.delegated &&
+            this.card &&
+            ((turn.released && t.view(user).answer) ||
+              (!this.rules.guard &&
+                this.rules.style === "classic" &&
+                turn.tapped.has(user))) &&
+            t.session?.mode !== "selectors" &&
+            ["song", "year"].includes(b.kind),
+        );
+        this.flag(
+          b.kind,
+          this.card.key,
+          plain(b.note, 140) ||
+            (b.kind === "song" ? "Check recording" : "Check release year"),
+          turn.scoredDate?.year,
+        );
+        return { flagged: true };
       case "hold":
         valid(this.view(user, false).canSetAside && b.confirm === true);
         await this.restore(plain(b.note, 140) || "Check recording");
         break;
-      case "restore": {
-        valid(this.held(b.key));
-        const holds = { ...this.files.holds };
-        delete holds[b.key];
-        this.home.store.save("held-recordings", holds);
-        this.files.holds = holds;
-        r.library.readyCache = undefined;
+      case "restore":
+        this.releaseHold(b.key);
         break;
-      }
       case "preview": {
         valid(this.over && this.hearts.size);
         const s = r.player.status();

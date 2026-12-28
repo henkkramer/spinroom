@@ -88,7 +88,13 @@ test("Beat the Clock accepts 18 independent setups and rejects unlisted levels",
       for (const clockMode of ["fixed", "earn"]) {
         const g = gameSettings({
           ...base,
-          rules: { ...rules, credits, clockMode, minutes: level, bonus: level },
+          rules: {
+            ...rules,
+            credits,
+            clockMode,
+            minutes: level,
+            bonus: { 1: 3, 3: 5, 5: 8 }[level],
+          },
         });
         assert.equal(g.rules.credits, credits);
         assert.equal(g.rules.clockMode, clockMode);
@@ -171,7 +177,12 @@ test("Close Call hides guesses until lock, pays inclusive margins, restores doub
   await guess(a, 1970, 0);
   await guess(b, 1978, 0);
   s.scoreClose(1974);
-  assert.equal(tv().winner, "A & B");
+  assert(!tv().winner);
+  await scan(2);
+  await guess(a, 2000, 0);
+  await guess(b, 2001, 0);
+  s.scoreClose(2005);
+  assert.equal(tv().winner, "B");
 });
 test("Title Bluff rejects duplicates, real variants and self voting and keeps authors off the TV", async (t) => {
   const { move, scan, a, b, c, s, tv, state } = await setup(
@@ -1082,4 +1093,189 @@ test("Clock scores keep all runs and tie ranks across pages", async (t) => {
     last.rows.map((r) => r.rank),
     [2, 2, 2, 2, 105],
   );
+});
+
+test("Close Call configures repeat boosts, restores uses on void and permits shared wins", async (t) => {
+  const { move, scan, s, a, b, tv, state } = await setup(t, "close", {
+    rounds: 2,
+    uses: 2,
+    multiplier: 3,
+    suddenDeath: false,
+  });
+  assert.equal(s.goal, 2);
+  const seal = (user) =>
+    move("seal", { year: 1974, margin: 0, double: true }, user);
+  for (const n of [1, 2, 2]) {
+    await scan(n);
+    await seal(a);
+    assert.equal(tv().session.balances, undefined);
+    await seal(b);
+    s.scoreClose(1974);
+    if (!tv().winner) {
+      assert.equal(state(a).session.balances[0].left, 1);
+      await move("void");
+      assert.equal(state(a).session.balances[0].left, 2);
+      await scan(n);
+      await seal(a);
+      await seal(b);
+      s.scoreClose(1974);
+    }
+    if (tv().winner) break;
+  }
+  assert.equal(tv().winner, "A & B");
+  assert.equal(tv().scores[0].count, 24);
+  for (const r of [
+    { rounds: 0 },
+    { multiplier: 1 },
+    { uses: 3.1 },
+    { rounds: 2, uses: 3 },
+    { suddenDeath: "no" },
+  ])
+    assert.throws(() =>
+      gameSettings({ ...base, rules: { style: "close", ...r } }),
+    );
+});
+test("Close Call sudden death narrows the field and rejects boosts and margins", async (t) => {
+  const { move, scan, s, a, b, c, tv } = await setup(
+    t,
+    "close",
+    { rounds: 1 },
+    3,
+  );
+  const seal = (user, year, opts = {}) =>
+    move("seal", { year, margin: 0, ...opts }, user);
+  await scan();
+  for (const u of [a, b, c]) await seal(u, 1974);
+  s.scoreClose(1974);
+  await scan(2);
+  await assert.rejects(seal(a, 2000, { double: true }));
+  await assert.rejects(seal(a, 2000, { margin: 2 }));
+  await seal(a, 2001);
+  await seal(b, 1999);
+  await seal(c, 1990);
+  s.scoreClose(2000);
+  assert.deepEqual(s.actors, ["A", "B"]);
+  await scan(4);
+  await assert.rejects(seal(c, 2000));
+  await seal(a, 1998);
+  await seal(b, 1995);
+  s.scoreClose(2000);
+  assert.equal(tv().winner, "A");
+});
+test("Risk the Stack requires rival ballots on every third card and the host alone settles a split", async (t) => {
+  const { move, scan, s, a, b, c, tv, room, state } = await setup(
+    t,
+    "stack",
+    { finalCredits: true, stackVote: true },
+    3,
+  );
+  extendedDeck(room);
+  for (const [i, n] of [1, 2, 4, 6, 3, 5].entries()) {
+    await scan(n);
+    const date = room.library.date(room.card.key).year;
+    await move("guess", { decade: Math.floor(date / 10) * 10 }, a);
+    if ((i + 1) % 3 === 0) {
+      assert.equal(s.phase, "stackVote");
+      const vote = (u, correct) => move("judgeStack", { correct }, u);
+      await assert.rejects(vote(a, true));
+      await assert.rejects(move("mark", { correct: true }, a));
+      await vote(b, true);
+      await assert.rejects(vote(b, false));
+      assert.equal(tv().session.locked, 1);
+      assert.deepEqual(tv().session.choices, []);
+      assert.deepEqual(state(b).session.choices, []);
+      await vote(c, i === 5);
+      if (i === 2) {
+        assert.equal(s.phase, "stackTie");
+        await assert.rejects(vote(c, true));
+        await vote(undefined, true);
+      }
+    }
+    assert.equal(s.phase, "bank");
+    await move("risk", {}, a);
+  }
+  assert.equal(s.atRisk, 21);
+});
+test("Earn time rejects retired levels and preserves saved difficulty on upgrade", () => {
+  for (const bonus of [3, 5, 8])
+    assert.equal(
+      gameSettings({
+        ...base,
+        rules: { style: "clock", clockMode: "earn", bonus },
+      }).rules.bonus,
+      bonus,
+    );
+  assert.throws(() =>
+    gameSettings({ ...base, rules: { style: "clock", bonus: 1 } }),
+  );
+  const game = {
+    ...base,
+    rules: { style: "clock", clockMode: "earn", bonus: 1 },
+  };
+  const store = {
+    read: (k, d) =>
+      k === "room"
+        ? {
+            mode: "cards",
+            id: "lounge",
+            game,
+            gameDefaults: { clock: { rules: { ...game.rules, bonus: 3 } } },
+          }
+        : d,
+    save() {},
+  };
+  const room = new Room({
+    player: new Demo(),
+    cards: new CardLibrary({ store, online: false }),
+    demo: true,
+    store,
+  });
+  assert.equal(room.game.rules.bonus, 3);
+  assert.equal(room.settings.gameDefaults.clock.rules.bonus, 5);
+});
+
+test("Disputes, year corrections, set-asides and song flags stay in a private persistent inbox", async (t) => {
+  const { move, scan, s, a, b, tv, tool, send, data } = await setup(t, "close");
+  await scan();
+  await assert.rejects(tool("flag", { kind: "song" }));
+  await move("seal", { year: 1974, margin: 0 }, a);
+  await move("seal", { year: 1974, margin: 0 }, b);
+  s.scoreClose(1974);
+  await move("dispute");
+  const original = (await send("review-flags")).flags[0];
+  await move("date", { year: 1973 });
+  await assert.rejects(send("resolve-flag", original));
+  await assert.rejects(send("review-flags", {}, a));
+  await tool("flag", { kind: "song", note: "Wrong artist" });
+  assert.equal(Object.keys(data["game-flags"]).length, 2);
+  assert(!JSON.stringify(tv()).includes("Wrong artist"));
+  await tool("hold", { note: "Live version", confirm: true });
+  const { flags } = await send("review-flags");
+  assert.equal(flags.length, 3);
+  assert.equal(flags.find((x) => x.kind === "year").year, 1973);
+  const held = flags.find((x) => x.kind === "held");
+  assert(s.table.tools.held(held.key));
+  await send("resolve-flag", held);
+  assert(!s.table.tools.held(held.key));
+  assert.equal((await send("review-flags")).flags.length, 2);
+  assert.equal(s.phase, "void");
+});
+test("Shared Risk the Stack casts one vote per rival and cannot bypass a negative majority", async (t) => {
+  const { move, scan, s, room, host } = await setup(
+    t,
+    "stack",
+    { shared: true, finalCredits: true, stackVote: true },
+    3,
+  );
+  for (const n of [1, 2, 4]) {
+    await scan(n);
+    const date = room.library.date(room.card.key).year;
+    await move("guess", { decade: Math.floor(date / 10) * 10 });
+    if (n !== 4) await move("risk");
+  }
+  await move("judgeStack", { team: "B", correct: false }, host);
+  await assert.rejects(move("judgeStack", { team: "B", correct: true }, host));
+  await move("judgeStack", { team: "C", correct: false }, host);
+  assert.equal(s.atRisk, 0);
+  assert.equal(s.current, "B");
 });

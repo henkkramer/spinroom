@@ -574,7 +574,10 @@ export function Settings({
           )}
           {!room.onDevice && (
             <>
-              <a className="zoneRow libraryLink" href="/?admin=1&panel=matches">
+              <a
+                className="zoneRow libraryLink"
+                href="/?admin=1&panel=matches&selection=1"
+              >
                 <Library size={18} />
                 Card library
                 <ChevronRight size={18} />

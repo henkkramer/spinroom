@@ -29,7 +29,7 @@ export const modes: Record<
     2,
     8,
     "Risk a year or play it safe.",
-    "Eight songs. Earn 1 within five years, 2 within two or 4 for exact. Double one guess. Ties go to the closest exact-year guess on a new song.",
+    "Earn 1 within five years, 2 within two or 4 for exact. Seal one guess per team. In sudden death only tied leaders guess, and the closest year wins.",
   ],
   bluff: [
     "Title Bluff",
