@@ -97,7 +97,9 @@ function explain(r, mode, setup) {
       return [
         "03",
         "Beat the clock?",
-        "Choose Yes if you answered in time. Choose No to let the next team try.",
+        !shared && r.firstOut
+          ? "You’re the last team. Choose Yes to check your answer or No to end the song."
+          : "Choose Yes if you answered in time. Choose No to let the next team try.",
       ];
     case "private":
       return [
@@ -212,6 +214,7 @@ function Tour() {
         style: mode,
         answerSeconds: 5,
         shared,
+        oneBuzz: false,
         voting: setup === "vote",
       },
     },
@@ -229,6 +232,7 @@ function Tour() {
             own: true,
             remainingMs: privateCheck ? timeLeft(r) : 0,
             seconds: 5,
+            canDecide: r.phase === "confirm" || r.phase === "private",
             canVote: true,
             voted: 0,
             total: 1,

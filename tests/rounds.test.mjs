@@ -138,35 +138,90 @@ test("A shared flip shows the song on TV before scoring and Incorrect ends like 
   );
 });
 
-test("One buzz handles a late No and an on-time Yes with the verdict tap guard", async (t) => {
+test("On one phone a timeout keeps the song in play until somebody answers in time", async (t) => {
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
   const { state, host, a, send, deal, tv } = await game(t, {
     shared: true,
     oneBuzz: true,
   });
   await deal();
+  const round = state().round;
+  t.mock.timers.tick(2500);
   await send(host, "buzz");
   t.mock.timers.tick(5001);
   assert.equal(tv().contest.phase, "confirm");
   assert(!tv().answer);
   await rejected(send(a, "timely", { onTime: false }), 403);
   await send(host, "timely", { onTime: false });
-  assert.equal(tv().result, "missed");
-  assert.equal(tv().answer.title, "Waterloo");
-  assert.equal(state().state, "paused");
-  assert(state().board.canDeal);
-  await deal(host, second);
+  assert.equal(state().round, round);
+  assert.equal(state().state, "playing");
+  assert.equal(state().timer.remainingMs, 27500);
+  assert(state().timer.running && state().board.canBuzz);
+  assert(!tv().contest && !tv().result && !tv().released && !tv().answer);
+  assert(!state(a).board.answer && !state().board.answer);
+  assert(!state().board.canDeal && !state().timer.canBuy);
+  assert.equal(state().board.attempt, 1);
+  t.mock.timers.tick(1000);
   await send(host, "buzz");
   t.mock.timers.tick(5001);
+  await rejected(send(host, "timely", { onTime: false, attempt: 0 }));
   await send(host, "timely", { onTime: true });
-  assert.equal(tv().answer.title, "Bad Guy");
+  assert.equal(tv().answer.title, "Waterloo");
+  assert.equal(tv().contest.phase, "check");
   assert.equal(state().board.contest.verdictDelayMs, 1000);
   await rejected(send(host, "verdict", { correct: true }));
-  t.mock.timers.tick(1000);
+  t.mock.timers.tick(10000);
+  assert.equal(state().state, "paused");
+  assert.equal(state().timer.remainingMs, 26500);
+  assert(!state().timer.running && !state().board.canBuzz && !tv().result);
   await send(host, "verdict", { correct: false });
   assert.equal(tv().result, "missed");
   assert(tv().scores.every((s) => !s.count));
   assert.equal(state().state, "paused");
+});
+
+test("With one buzz and separate phones, only the team out of time sits out", async (t) => {
+  t.mock.timers.enable({ apis: ["Date", "setTimeout"], now: 1000000 });
+  const { state, host, a, b, send, deal, join, tv } = await game(t, {
+    oneBuzz: true,
+    answerSeconds: 10,
+  });
+  await join(a, "Blue");
+  await join(b, "Gold");
+  await deal();
+  await send(a, "buzz");
+  t.mock.timers.tick(10000);
+  await send(b, "timely", { onTime: false });
+  assert.deepEqual(tv().out, ["Blue"]);
+  assert(!state(a).board.canBuzz && state(b).board.canBuzz);
+  await rejected(send(a, "buzz"), 403);
+  assert(!tv().answer && !tv().released && !tv().result);
+  for (const phone of [a, b, host]) assert(!state(phone).board.answer);
+  assert.equal(state().state, "playing");
+  await send(b, "buzz");
+  t.mock.timers.tick(9999);
+  await send(b, "judge");
+  t.mock.timers.tick(10001);
+  assert.equal(state().state, "paused");
+  assert.equal(tv().contest.phase, "check");
+  assert.equal(tv().answer.title, "Waterloo");
+  await send(b, "verdict", { correct: true });
+  await send(a, "vote", { correct: true });
+  assert.equal(tv().awarded, "Gold");
+
+  await deal(host, second);
+  for (const phone of [a, b]) {
+    await send(phone, "buzz");
+    t.mock.timers.tick(10000);
+    await send(host, "timely", { onTime: false });
+  }
+  assert.equal(tv().result, "missed");
+  assert.equal(tv().answer.title, "Bad Guy");
+  assert.equal(state().state, "paused");
+  assert.deepEqual(
+    tv().scores.map((s) => s.count),
+    [0, 1],
+  );
 });
 
 test("Separate phones can opt into a single buzz with voting or trust", async (t) => {

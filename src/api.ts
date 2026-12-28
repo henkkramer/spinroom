@@ -23,6 +23,8 @@ export type Rules = {
   minutes?: number;
   bonus?: number;
   credits?: "artist" | "title" | "both";
+  clockTeam?: string;
+  rounds?: number;
   rotateWord?: boolean;
   seller?: boolean;
   readAloud?: boolean;
@@ -71,7 +73,20 @@ export type Challenge = {
   passes?: string[];
   claims: { team: string; gap: Gap; index?: number; valid?: boolean }[];
 };
+export type TVScore = {
+  rank: number;
+  team: string;
+  score: number;
+  label: string;
+  current: boolean;
+};
 export type Session = {
+  charts?: {
+    decks: number;
+    lists: number;
+    today: TVScore[];
+    allTime: TVScore[];
+  };
   phase: string;
   missing?: string[];
   done: number;
@@ -96,6 +111,11 @@ export type Session = {
     double?: boolean;
     points?: number;
     distance?: number;
+    real?: boolean;
+    voters?: string[];
+    tally?: { team: string; count: number }[];
+    guessers?: string[];
+    bonus?: boolean;
   }[];
   disputed?: boolean;
   correctable?: boolean;
@@ -106,16 +126,26 @@ export type Session = {
   titleCount?: number;
   own?: (string | null)[];
   bank?: number;
+  answerSeconds?: number;
+  verdictDelayMs?: number;
+  canSeeScores?: boolean;
   passed?: boolean;
-  best?: number;
+  best?: number | null;
   pace?: number[];
   totalMs?: number;
   stack?: Answer[];
+  stackSize?: number;
+  atRisk?: number;
+  canBank?: boolean;
+  creditStep?: boolean;
+  roundNumber?: number;
   call?: number;
   sudden?: boolean;
   collapse?: { team: string; points: number };
   success?: { team: string; points: number };
   price?: number;
+  extraSeconds?: number;
+  saleWinners?: string[];
   group?: string[];
   era?: string;
   sellers?: string[];

@@ -247,6 +247,7 @@ try {
   assert.equal(await singleAttempt.getAttribute("aria-checked"), "false");
   await toggle("One phone on the table");
   assert.equal(await singleAttempt.getAttribute("aria-checked"), "true");
+  await host.getByLabel("Answer time", { exact: true }).selectOption("5");
   await singleAttempt.scrollIntoViewIfNeeded();
   await shot(host, "one-buzz-setting");
   await restart();
@@ -254,6 +255,19 @@ try {
   await click(host, "Buzz!");
   await text(tv, "Say your answer out loud");
   assert(!/Waterloo|ABBA/.test(await tv.locator("body").innerText()));
+  await host
+    .getByText("Answer provided on time?", { exact: true })
+    .waitFor({ timeout: 9000 });
+  await text(tv, "Answer provided on time?");
+  await click(host, "No");
+  await text(tv, "Buzz in!");
+  await button(host, "Buzz!").waitFor();
+  for (const page of [host, guest, tv])
+    assert(
+      !/Waterloo|ABBA|No point/.test(await page.locator("body").innerText()),
+    );
+  await click(host, "Buzz!");
+  await text(tv, "Say your answer out loud");
   await click(host, "Flip for everyone");
   await text(host, "Waterloo");
   await text(tv, "Waterloo");
@@ -275,8 +289,11 @@ try {
   await click(host, "Buzz!");
   await text(tv, "Say your answer out loud");
   assert(!/Waterloo|Bad Guy/.test(await tv.locator("body").innerText()));
-  await click(host, "Flip for everyone");
+  await button(host, "Yes").waitFor({ timeout: 9000 });
+  await click(host, "Yes");
   await text(tv, "Bad Guy");
+  await text(tv, "Mark Correct or Incorrect");
+  assert.equal(await button(host, "Buzz!").count(), 0);
   await click(host, "Correct");
   await text(host, "Who gets the point?");
   await text(tv, "Choose the winning team");

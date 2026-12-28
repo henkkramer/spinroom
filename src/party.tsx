@@ -2,7 +2,8 @@ import { useState, type ReactNode } from "react";
 import { type Room, type Session, type Result, clock } from "./api";
 import { CardFace } from "./card-face";
 import { useClock } from "./game";
-import { type useTurn } from "./round";
+import { DecisionButtons, type useTurn } from "./round";
+import { BellRing } from "lucide-react";
 import { creditsName, modes } from "./modes";
 import "./party.css";
 type Move = (op: string, data?: object) => void;
@@ -20,6 +21,7 @@ export function PartyInfo({ room }: { room: Room }) {
   const remaining = useClock(s, s.remainingMs || 0, !!s.remainingMs);
   const left = useClock(room.timer, s.bank ?? 0, !!room.timer?.running);
   const score = room.board!.scores[0]?.count ?? 0;
+  const newRecord = score > (s.best ?? 0);
   const pace = s.pace?.filter((n) => n <= (s.totalMs ?? 0) - left).length;
   return (
     <div className="partyInfo">
@@ -31,11 +33,11 @@ export function PartyInfo({ room }: { room: Room }) {
           {r.rotateWord && <span>Final word · {s.current}</span>}
           {s.best !== undefined && (
             <span
-              key={Number(score > s.best)}
-              className={score > s.best ? "recordBeat" : ""}
+              key={Number(newRecord)}
+              className={newRecord ? "recordBeat" : ""}
             >
-              {score > s.best ? "New record! " : ""}
-              {s.best ? "Best " + s.best : "First run"}
+              {newRecord ? "New record! " : ""}
+              {s.best != null ? "Best " + s.best : "First run"}
               {pace != null ? " · At this time " + pace : ""}
             </span>
           )}
@@ -44,12 +46,27 @@ export function PartyInfo({ room }: { room: Room }) {
       {m === "stack" && (
         <>
           <span>
-            {s.sudden ? "Tiebreak" : s.done + " / " + s.goal + " turns"} ·{" "}
-            {s.current} · {[0, 1, 3][s.stack?.length ?? 0]} at risk
+            {s.sudden
+              ? "Tiebreak"
+              : "Round " + s.roundNumber + " of " + (r.rounds ?? 3)}
           </span>
-          <span>{s.stack?.map((t) => t.year + " " + t.title).join(" · ")}</span>
-          {s.stack?.length === 2 && r.finalCredits && (
-            <b>Third song · Artist and title</b>
+          {!room.board?.winner && (
+            <span>
+              {s.current} · {s.atRisk} at risk
+            </span>
+          )}
+          {!!s.stackSize && (
+            <span className="stackTrail">
+              {s.stackSize > 3 && "… · "}
+              {s.stack?.map((t) => t.year + " " + t.title).join(" · ")}
+            </span>
+          )}
+          {!room.board?.winner && (s.creditStep || p === "bank") && (
+            <b>
+              Card {(s.stackSize ?? 0) + 1} ·{" "}
+              {s.creditStep ? "Artist and title" : "Decade"} · +
+              {(s.stackSize ?? 0) + 1}
+            </b>
           )}
           {s.collapse && (
             <span>
@@ -99,7 +116,7 @@ export function PartyInfo({ room }: { room: Room }) {
             {s.locked} / {s.total} locked
           </span>
         )}
-      {s.remainingMs != null && (
+      {m !== "clock" && s.remainingMs != null && (
         <strong role="timer">{Math.ceil(remaining / 1000)}s</strong>
       )}
       {s.summary && <strong>{s.summary}</strong>}
@@ -112,6 +129,9 @@ export const phaseName = (s: Session) =>
       ready: "Ready to spin",
       nominate: "Choose two songs",
       listen: "Listen closely",
+      holding: "Pausing…",
+      speaking: "Say your answer",
+      confirm: "Answer provided on time?",
       suspense: "Guesses sealed",
       checking: "Check your answer",
       invent: "Invent a title",
@@ -455,7 +475,8 @@ export function PartyPlayer({
   pending,
   deal,
   rematch,
-}: { deal: ReactNode; rematch: () => void } & Props) {
+  scores,
+}: { deal: ReactNode; rematch: () => void; scores: () => void } & Props) {
   const b = room.board!,
     s = b.session!,
     p = s.phase,
@@ -472,12 +493,15 @@ export function PartyPlayer({
     (!r.rotateWord || s.control) &&
     !b.watching &&
     (r.shared || b.mine || room.host || !room.game?.teams.length);
-  const lock =
+  const canBuzz =
     canCall &&
     p === "listen" &&
     room.active &&
     !!room.timer?.remainingMs &&
+    room.state === "playing" &&
+    room.timer.running &&
     !room.timer.pending;
+  const canFlip = canCall && p === "speaking";
   const who =
     p === "nominate"
       ? (s.entries?.filter((x) => x.count < 2).map((x) => x.team) ?? [])
@@ -486,7 +510,7 @@ export function PartyPlayer({
   const input =
     ["bid", "answer", "vote", "invent", "nominate"].includes(p) ||
     (p === "listen" && ["close", "selectors"].includes(m));
-  const final = r.finalCredits && s.stack?.length === 2;
+  const final = s.creditStep;
   const hint = phaseName(s);
   return (
     <>
@@ -494,10 +518,16 @@ export function PartyPlayer({
         room={room}
         pending={pending}
         song={b.answer}
-        action={lock ? "Lock answer" : hint}
-        caption={lock ? "Tap to lock" : hint}
+        action={canFlip ? "Flip to check the answer" : hint}
+        caption={
+          canFlip
+            ? "Flip to check the answer"
+            : p === "confirm"
+              ? "Confirm below"
+              : hint
+        }
         idleTitle={room.round ? "Paused" : "Ready"}
-        flip={lock ? () => move("lock") : undefined}
+        flip={canFlip ? () => move("answer") : undefined}
       />
       <div className="partyControls">
         <PartyInfo room={room} />
@@ -545,16 +575,71 @@ export function PartyPlayer({
           ))}
         {m === "clock" && (
           <>
-            {p === "listen" && canCall && !s.passed && (
-              <button
-                className="soft"
-                disabled={!lock}
-                onClick={() => move("pass")}
-              >
-                Pass · once per run
+            {p === "listen" && canCall && (
+              <>
+                <button
+                  className="buzzNow"
+                  disabled={pending || !canBuzz}
+                  onClick={() => move("lock")}
+                >
+                  <BellRing />
+                  Buzz!
+                </button>
+                {!s.passed && (
+                  <button
+                    className="soft"
+                    disabled={pending || !canBuzz}
+                    onClick={() => move("pass")}
+                  >
+                    Pass · once per run
+                  </button>
+                )}
+              </>
+            )}
+            {p === "speaking" && (
+              <p>
+                {canCall
+                  ? "Say the answer aloud, then flip the record."
+                  : r.rotateWord
+                    ? s.current + " has the final word."
+                    : "Waiting for the team."}{" "}
+                The shared clock is paused.
+              </p>
+            )}
+            {(p === "checking" || p === "confirm") && (
+              <div className="votes" aria-live="polite">
+                <h3>
+                  {p === "confirm"
+                    ? "Answer provided on time?"
+                    : "Did you get it right?"}
+                </h3>
+                {canCall ? (
+                  <>
+                    {p === "confirm" && (
+                      <p>Yes reveals for checking. No gives zero points.</p>
+                    )}
+                    <DecisionButtons
+                      key={p}
+                      confirm={p === "confirm"}
+                      delay={s.verdictDelayMs}
+                      pending={pending}
+                      decide={(ok) =>
+                        p === "confirm"
+                          ? move("answer", { onTime: ok })
+                          : move("mark", { correct: ok })
+                      }
+                    />
+                  </>
+                ) : (
+                  <p>Waiting for {r.rotateWord ? s.current : "the team"}.</p>
+                )}
+              </div>
+            )}
+            {s.canSeeScores && (p === "ready" || b.winner) && (
+              <button className="soft" onClick={scores}>
+                All-time high scores
               </button>
             )}
-            {p === "checking" && canCall && <Verdict op="mark" move={move} />}
           </>
         )}
         {m === "stack" && s.control && (
@@ -588,14 +673,16 @@ export function PartyPlayer({
               </div>
             )}
             {p === "credits" && <Verdict op="mark" move={move} />}
-            {p === "bank" && !s.disputed && (
+            {s.canBank && (
               <div className="playRow">
                 <button className="light" onClick={() => move("bank")}>
-                  Bank {s.stack?.length === 1 ? 1 : 3}
+                  Bank {s.atRisk}
                 </button>
-                <button className="go" onClick={() => move("risk")}>
-                  Risk it
-                </button>
+                {p === "bank" && (
+                  <button className="go" onClick={() => move("risk")}>
+                    Risk it · {s.atRisk! + s.stackSize! + 1} if right
+                  </button>
+                )}
               </div>
             )}
           </>

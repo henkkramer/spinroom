@@ -206,57 +206,6 @@
   top: -9px;
   background: #008759;
 }
-.tvBoard .tvSession {
-  gap: 1.5cqh;
-  overflow: hidden;
-}
-.tvBoard .tvSession .partyInfo,
-.tvBoard .tvSession .roundLines,
-.tvBoard .tvSession .ballotList {
-  position: relative;
-  font-size: clamp(14px, 2.4cqh, 38px);
-  font-weight: 650;
-  line-height: 1.16;
-  justify-content: flex-start;
-}
-.tvBoard .tvSession .partyInfo > * {
-  background: #ddd1b431;
-}
-.tvBoard .tvSession .partyInfo strong {
-  background: #ffe9cf;
-}
-.tvSession :is(.roundLines, .ballotList) > * {
-  padding: 0.35em 0.5em;
-  background: #d6ab8038;
-}
-.tvSession.tvAnswer .roundLines > div {
-  background: #fff1dc91;
-}
-.tvBoard
-  .tvMessage.tvSession:has(.roundLines, .ballotList)
-  :is(h1, h1.medium, h1.long) {
-  font-size: clamp(24px, 5.1cqh, 64px);
-  line-height: 1.02;
-}
-.tvBoard .tvMessage.tvSession:has(.roundLines, .ballotList) p {
-  font-size: 2.8cqh;
-}
-.tvSession .ballotList:has(li:nth-child(5)),
-.tvSession .roundLines:has(> div:nth-child(6):not(:has(.rangeTrack))) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.tvSession .ballotList:has(li:only-child) {
-  font-size: 4cqh;
-}
-.tvSession .roundLines > div {
-  min-width: 0;
-}
-.tvSession .roundLines > div > span {
-  min-width: 0;
-}
-.tvSession .roundLines > div > strong {
-  max-width: 38%;
-}
 dialog:has(.longRow) {
   max-width: min(96vw, 1200px);
   max-height: 96dvh;
@@ -345,11 +294,6 @@ dialog:has(.longRow) {
   margin: 0;
   padding: 0;
 }
-.tvBoard .tvSession .roundLines,
-.tvBoard .tvSession .ballotList {
-  justify-content: stretch;
-  grid-template-columns: minmax(0, 1fr);
-}
 .roundLines > .rangeLine {
   display: grid;
   grid-template-columns: minmax(0, 20%) 6em minmax(0, 1fr) 2em;
@@ -361,34 +305,129 @@ dialog:has(.longRow) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.tvBoard .tvSession .roundLines > .rangeLine > strong {
-  max-width: 100%;
-}
-.tvBoard .tvSession .rangeLine {
-  grid-template-columns: minmax(0, 26%) 7em minmax(0, 1fr) 3em;
-  font-variant-numeric: tabular-nums;
-}
-.tvBoard .tvSession .rangeTrack b {
-  background: #087947;
-  box-shadow: 0 0 0 1px white;
-}
-.tvBoard
-  .tvSession
-  :is(.roundLines, .ballotList):has(> :nth-child(5)):not(:has(.rangeTrack)) {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.tvBoard .tvSession .ballotList:has(li:only-child) {
-  font-size: 4cqh;
-}
-.tvBoard .tvSession .roundLines:has(> :nth-child(6)) {
-  font-size: 1.9cqh;
-  gap: 3px;
-}
-.tvBoard .tvSession .roundLines:has(> :nth-child(6)) > div {
-  padding-block: 0.25em;
-}
 @media (max-width: 375px) {
   .rangeLine {
     font-size: 13px;
   }
+}
+
+.cardPage .back:has(.creditSubtitle) {
+  padding-block: 14cqh;
+}
+.cardPage .back .creditSubtitle {
+  position: absolute;
+  bottom: 6cqh;
+  inset-inline: 5%;
+  font-size: clamp(13px, 4cqw, 18px);
+  font-weight: 650;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+.partyInfo .stackTrail {
+  max-width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.clockTeamName,
+.clockScores,
+.scoreFilters label {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  font-weight: 700;
+}
+.clockTeamName input,
+.scoreFilters select {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  width: 100%;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px;
+  background: white;
+  color: var(--ink);
+  height: 46px;
+}
+.clockTeamName small {
+  font-weight: 500;
+}
+.clockScores {
+  font-size: 14px;
+  gap: 12px;
+}
+.scoreFilters {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.scoreLevels {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.scoreLevels .soft {
+  flex: 1 1 auto;
+  font-size: 13px;
+  padding-inline: 8px;
+  min-height: 40px;
+  width: auto;
+}
+.scoreLevels .soft[aria-pressed="true"] {
+  background: var(--ink);
+  color: white;
+}
+.clockScores ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.clockScores li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 4px;
+  border-top: 1px solid var(--line);
+}
+.clockScores .scoreRank {
+  min-width: 32px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.scoreRank svg {
+  background: var(--orange);
+  color: var(--ink);
+  width: 34px;
+  height: 34px;
+  padding: 7px;
+  border-radius: 50%;
+}
+.runInfo {
+  display: grid;
+  gap: 4px;
+  overflow-wrap: anywhere;
+}
+.runInfo strong {
+  font: 800 19px/1.1 var(--display);
+  letter-spacing: -0.025em;
+}
+.runInfo span,
+.runInfo small,
+.clockScores p {
+  color: #524e46;
+  font-size: 13px;
+  line-height: 1.32;
+  font-weight: 550;
+}
+.clockScores li > b {
+  font: 800 28px/1 var(--display);
+  text-align: center;
+}
+.clockScores li > b small {
+  display: block;
+  font-size: 12px;
+  margin-top: 3px;
 }

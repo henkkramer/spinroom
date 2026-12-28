@@ -68,7 +68,7 @@ The dot under the device is green when Roon is connected. Tap the team name at t
 
 Open **Card player → Spinroom → Game settings**. Choose **People → Game → Rules**. The room shares teams and DJs across games. Each game remembers its own rules and timers.
 
-Alongside Classic, Timeline and Buzzer, try **Close Call**, **Title Bluff**, **Beat the Clock**, **Seconds for Sale**, **Risk the Stack** or **Secret Selectors**. See the [game night guide](docs/spinroom-play-guide.md) for private voting, paper play, generation piles, team tokens, corrections and the afterparty queue.
+Alongside Classic, Timeline and Buzzer, try **Close Call**, **Title Bluff**, **Beat the Clock**, **Seconds for Sale**, **Risk the Stack** or **Secret Selectors**. Beat the Clock pauses for a ten-second answer after each buzz and saves every completed score on your server. Only private hosts can browse the leaderboard and its playlist and deck names. Risk the Stack lets teams keep risking points until they bank or miss, over as many rounds as you choose. See the [game night guide](docs/spinroom-play-guide.md) for private voting, paper play, generation piles, team tokens, corrections and the afterparty queue.
 
 ## Team turns and timed cards
 
@@ -122,10 +122,13 @@ Turn on **Game settings → Timeline → Challenges & steals** with two or more 
 
 Under **Game settings → Buzzer**, choose **One buzz per song** to decide what happens after a wrong answer. This starts on for a shared phone and off for separate phones. Spinroom remembers an explicit choice with your Buzzer settings. Change it between songs.
 
-- **On** — The first buzz is the only attempt. Say your answer aloud, then flip the record. The TV and every phone show the song immediately. **Incorrect** ends the song with no point, just like **End & reveal**. Scan or draw the next card when ready.
+- **On** — The first team to answer in time gets the only check. Say your answer aloud, then flip the record. The TV and every phone show the song immediately. **Incorrect** ends the song with no point, just like **End & reveal**. Scan or draw the next card when ready.
 - **Off** — Only the phone that buzzed sees the song when it flips. **Incorrect** resumes the same recording for the remaining players. On separate phones the team that missed sits out until the next song. On one shared phone, track misses at the table. The answer stays hidden until a correct claim, the last team misses or the host ends the song.
 
-The first buzz pauses the music and listening clock. On Vinyl the ring counts clockwise while listening and counterclockwise while answering. At zero, confirm **Answer provided on time?** on the shared phone or, with separate phones, on any playing phone or the host’s phone. The first tap counts. **Yes** opens the same check as flipping the disc. **No** counts as a miss, so with **One buzz per song** on it reveals the song and ends the round. The TV and spectators cannot decide.
+Each buzz pauses the music and listening clock. On Vinyl the ring counts clockwise while listening and counterclockwise while answering. At zero, confirm **Answer provided on time?** on the shared phone or, with separate phones, on any playing phone or the host’s phone. The first tap counts. The TV and spectators cannot decide.
+
+- **Yes** keeps the music paused for the same check as flipping the disc. Checking the answer never awards a point by itself.
+- **No** keeps the answer hidden and resumes the same song with the remaining listening time, even with **One buzz per song** on. On a shared phone, track who sits out at the table. On separate phones, Spinroom locks out the team that ran out of time. If no team remains, the song ends without a point.
 
 **One phone on the table** uses the scanning phone as the buzzer. After **Correct**, tap the scoring team to award the point. No vote is needed.
 
@@ -154,6 +157,10 @@ In **Game settings → Rotate the DJ**, add names in scanning order. Choose a st
 Turn on **Game menu → Game settings → Complete cards only** to require a title, artist, Roon recording and year for every new scan, random draw, redraw and random Timeline starter. This setting starts off and saves separately for Classic, Timeline and Buzzer. Suggested and approved years both count, including years found for synced playlists. If a recording still needs review, Spinroom uses its first suggestion without approving it. A saved override takes priority. Incomplete cards stay in the host library for editing. Scanning one asks for another card without showing a song or changing turns.
 
 Use **Random card** in place of scanning. By default, draws use manual and confident matches, skip cards already drawn until the pool runs out and require a year in Timeline. The recording must still be available in Roon. Open **Invite guests → Open TV scoreboard** for the read-only Turntable display. The record counts down the listen, challenge or Buzzer answer time. It shows the teams and DJs, the Classic reveal count in guarded play, and scores in Timeline and Buzzer. Timeline marks the placement with a question mark and rival claims with their team symbols. The TV shows a large orange card with the song and performers after a shared reveal. Private peeks and the buzzer’s private check stay off the TV. The home display is at `/?tv=1`. For private device play, use the TV link from that game’s invitation.
+
+Each game has its own TV display. Close Call plots guesses on a common scale. Title Bluff shows numbered choices and Secret Selectors keeps the final four sealed until the last ballot. Risk the Stack separates the bank from the points at risk. Seconds for Sale shows how much extra music the current bid buys.
+
+**Beat the Clock** shows the three highest completed runs today and all time in this room for the same starting decks and playlists, answer rule and clock duration or bonus. Equal scores share a rank, with newer runs first. The same team can appear more than once. The live score enters the charts at the end of the run. Only team labels, scores, ranks and short dates or times appear in the rankings. Older runs without a saved starting selection remain in host history. Set `SPINROOM_TIME_ZONE` in `.env` to an IANA zone for local midnight, such as `Europe/London`. Otherwise the server clock applies, usually UTC in Docker.
 
 ## Play on this device (optional)
 

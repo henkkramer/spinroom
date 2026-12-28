@@ -18,6 +18,7 @@ services:
     environment:
       BIND: "${BIND:-127.0.0.1}"
       PORT: "${PORT:-3220}"
+      SPINROOM_TIME_ZONE: "${SPINROOM_TIME_ZONE:-}"
       PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-}"
       ROON_HOST: "${ROON_HOST:-127.0.0.1}"
       ROON_PORT: "${ROON_PORT:-9330}"
