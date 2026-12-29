@@ -422,6 +422,7 @@ export class DeviceAudio {
     if (live.room) {
       live.room.audition.clear();
       live.room.clock?.close();
+      live.room.activity.close();
       live.room.revision++;
       live.view.generation++;
       live.view.setQueueVisible(false);

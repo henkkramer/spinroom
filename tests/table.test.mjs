@@ -115,6 +115,30 @@ test("Timeline opponents can privately peek without a spoiler in any snapshot", 
   assert.equal(room.player.current.title, "Bad Guy");
 });
 
+test("a rematch counts only on its first card, without recounting teams or scoreboard viewers", async (t) => {
+  const { room, send, state } = await setup(
+    t,
+    {},
+    { rotate: false, starters: [{ year: 1988 }, { year: 2001 }] },
+  );
+  const totals = () => {
+    const { sessions, games, teams } = room.analytics.report().rooms[0];
+    return [sessions, games, teams];
+  };
+  for (let turn = 0; turn < 2; turn++) {
+    await send(host, "scan", { code: a });
+    state(one, true);
+    await send(host, "release");
+    await send(host, "end-turn", { won: true });
+  }
+  assert(state().board.winner);
+  assert.deepEqual(totals(), [1, 1, 2]);
+  await send(host, "rematch");
+  assert.deepEqual(totals(), [1, 1, 2]);
+  await send(host, "scan", { code: b });
+  assert.deepEqual(totals(), [1, 2, 2]);
+});
+
 test("starters, digital and paper placements, score target, handoff and a fresh game", async (t) => {
   const { state, send } = await setup(
     t,

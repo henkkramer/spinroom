@@ -81,6 +81,7 @@ server.listen(port, bind, () => {
 function shutdown() {
   room.clock?.close();
   device?.end();
+  room.activity.close();
   room.library.pause("", true);
   player.close?.();
   server.close();

@@ -296,6 +296,7 @@ export type CardTimer = {
 };
 export type Room = {
   layout?: "vinyl" | "sleeve";
+  canViewAnalytics?: boolean;
   canListen?: boolean;
   audition?: Track & { id: string; key: string; starting: boolean };
   auditionBlock?: string;

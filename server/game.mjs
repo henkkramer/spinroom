@@ -170,6 +170,7 @@ export class CardClock {
     this.since = null;
   }
   close({ transportOnly = false } = {}) {
+    if (this.current) this.room.activity?.music(false);
     this.stop();
     clearTimeout(this.startup);
     if (!transportOnly) {
@@ -227,6 +228,7 @@ export class CardClock {
     if (!this.current || this.room.selecting) return;
     const status = this.room.player.status();
     const matches = this.matches(status);
+    this.room.activity?.music(!!matches && status.state === "playing");
     if (
       !status.zone ||
       !this.sameOutput(status) ||

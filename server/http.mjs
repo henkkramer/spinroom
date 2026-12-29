@@ -61,6 +61,8 @@ export function web({ room, hostCode, origin, device }) {
     searches = {};
   const secure = origin?.startsWith("https:");
   const host = origin && new URL(origin).host;
+  const owner = (user, privateRoute) =>
+    !!user?.host && !user.screenOnly && (!device || !!privateRoute);
   const findUser = (req) => {
     const cookie = req.headers.cookie?.match(
       /(?:^|;\s*)spinroom=([a-f0-9]{48})(?:;|$)/,
@@ -70,6 +72,9 @@ export function web({ room, hostCode, origin, device }) {
   };
   const snapshot = (target, user, privateRoute, screen = false) => ({
     ...target.snapshot(user, screen),
+    ...(target === room && !screen && owner(user, privateRoute)
+      ? { canViewAnalytics: true }
+      : {}),
     ...(target === room
       ? user.host && privateRoute && !screen
         ? { canListen: true }
@@ -203,6 +208,19 @@ export function web({ room, hostCode, origin, device }) {
     );
     const body = await readJson(req);
     const action = path.slice(5);
+    if (action === "analytics") {
+      check(
+        !roomId &&
+          owner(user, privateRoute) &&
+          source &&
+          (!origin || source === origin),
+        "Use private Home owner access.",
+        403,
+      );
+      limit(user.commands, 60);
+      res.setHeader("Cache-Control", "private, no-store");
+      return reply(res, room.analytics.report());
+    }
     if (action === "join" && !user) {
       check(sessions.size < 512, "Room is full.", 503);
       const id = randomBytes(24).toString("hex");
