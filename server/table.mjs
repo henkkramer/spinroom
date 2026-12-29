@@ -155,6 +155,7 @@ export class Table {
     const timeline = game.rules?.style === "timeline";
     const style = game.rules?.style ?? "classic";
     if (fresh || this.style !== style) {
+      this.room.activity?.finish();
       this.watchers = new WeakSet();
       this.records.clear();
       this.balances.clear();

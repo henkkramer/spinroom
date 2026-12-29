@@ -1,5 +1,6 @@
 import { useState, useEffect, type ReactNode } from "react";
 import {
+  ChartColumn,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -61,18 +62,27 @@ export const adminPages = [
     CalendarDays,
   ],
 ] as const;
-export type AdminPage = (typeof adminPages)[number][0] | "flags";
+export type AdminPage = (typeof adminPages)[number][0] | "flags" | "analytics";
 export const pageDetails = (page: AdminPage) =>
-  adminPages.find(([key]) => page === key) ??
-  ([
-    "flags",
-    "Game flags",
-    "Game flags",
-    "Review disputed years, recordings and pile labels. Resolving a flag leaves game scores alone.",
-    Flag,
-  ] as const);
-export function initialPage(): AdminPage {
+  page === "analytics"
+    ? ([
+        "analytics",
+        "Analytics",
+        "Room analytics",
+        "Game and music time across your rooms. Only the Home owner can see these totals.",
+        ChartColumn,
+      ] as const)
+    : (adminPages.find(([key]) => page === key) ??
+      ([
+        "flags",
+        "Game flags",
+        "Game flags",
+        "Review disputed years, recordings and pile labels. Resolving a flag leaves game scores alone.",
+        Flag,
+      ] as const));
+export function initialPage(analytics = false): AdminPage {
   const params = new URLSearchParams(location.search);
+  if (analytics && params.has("analytics")) return "analytics";
   return params.has("flags")
     ? "flags"
     : (adminPages.find(([key]) => params.has(key))?.[0] ?? "recordings");
@@ -81,11 +91,13 @@ export function AdminNav({
   page,
   go,
   count,
+  analytics,
   device,
 }: {
   page: AdminPage;
   go: (p: AdminPage) => void;
   count: number;
+  analytics?: boolean;
   device?: boolean;
 }) {
   return (
@@ -94,6 +106,7 @@ export function AdminNav({
       className="adminNav"
       aria-label="Library pages"
       data-device={!!device}
+      data-analytics={!!analytics}
     >
       {adminPages.map(([id, label, , , Icon], i) =>
         device && id !== "recordings" && id !== "selection" ? null : (
@@ -112,6 +125,17 @@ export function AdminNav({
             {id === "selection" ? "Selection" : label}
           </button>
         ),
+      )}
+      {analytics && !device && (
+        <button
+          type="button"
+          className="adminAnalytics"
+          aria-pressed={page === "analytics"}
+          aria-current={page === "analytics" ? "page" : undefined}
+          onClick={() => go("analytics")}
+        >
+          <ChartColumn size={18} /> Analytics
+        </button>
       )}
       {!device && (
         <button

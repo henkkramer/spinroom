@@ -11,6 +11,7 @@ import {
 } from "./cards.mjs";
 import { Library, defaultDecks, demoDecks } from "./library.mjs";
 import { demoRequests } from "./demo.mjs";
+import { Analytics } from "./analytics.mjs";
 import { CardClock, gameSettings, settingsFor, nextTeam } from "./game.mjs";
 import { Audition } from "./audition.mjs";
 import { clockScores } from "./clock-scores.mjs";
@@ -56,7 +57,7 @@ export class Room extends EventEmitter {
   cursor = 0;
   revision = 0;
   mappingVersion = 0;
-  constructor({ store, player, cards, demo = false, decks, home }) {
+  constructor({ store, player, cards, demo = false, decks, home, statsRoom }) {
     super();
     Object.assign(this, { store, player, cards, demo });
     this.settings = store.read("room", {
@@ -79,6 +80,8 @@ export class Room extends EventEmitter {
     this.profile = this.settings.profile || "";
     this.mappingCount = Object.keys(cards.overrides).length;
     this.home = home;
+    this.analytics = home?.analytics ?? new Analytics(store);
+    this.activity = this.analytics.track(statsRoom);
     if (home) {
       this.lane = home.lane;
       this.profile = home.profile;
@@ -129,6 +132,7 @@ export class Room extends EventEmitter {
     return this.overrideTeam ?? nextTeam(this.game, this.card?.team);
   }
   changed() {
+    if (this.table?.winner) this.activity.finish();
     this.emit("change");
   }
   snapshot(user, screen = false) {
@@ -243,6 +247,7 @@ export class Room extends EventEmitter {
     }
   }
   reset() {
+    this.activity.endSession();
     this.revision++;
     this.slots.fill(undefined);
     this.clock?.close();
@@ -542,6 +547,8 @@ export class Room extends EventEmitter {
       imageKey: track.imageKey,
     };
     this.table.start(this.card, continued, user);
+    const party = this.table.session;
+    this.activity.card(party?.isClock ? [party.clockTeam] : this.game.teams);
     this.clock = new CardClock(this, this.card, this.card.initial);
     this.changed();
     return { ok: true, round: this.card.round };
@@ -657,7 +664,11 @@ export class Room extends EventEmitter {
     if (tableActions.has(action))
       return this.lane.run(() => {
         if (this.home) this.player.ensureReady();
-        return this.table.act(user, action, body);
+        return this.table.act(user, action, body).then((result) => {
+          if (!["join-team", "rematch", "deal-starters"].includes(action))
+            this.activity.record();
+          return result;
+        });
       });
     if (
       ![
@@ -732,7 +743,9 @@ export class Room extends EventEmitter {
         "This card has changed. Try again.",
         409,
       );
-      return this.table.reveal(user);
+      const result = await this.table.reveal(user);
+      this.activity.record();
+      return result;
     }
     const rev = this.revision;
     if (action === "scan" || action === "link" || action === "draw") {
@@ -883,6 +896,7 @@ export class Room extends EventEmitter {
             409,
           );
           await this.clock.buy(body);
+          this.activity.record();
           break;
         case "match-play":
           return this.audition.play(user, body);

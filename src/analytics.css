@@ -1,0 +1,271 @@
+.adminNav[data-analytics="true"] {
+  grid-template-columns: repeat(6, minmax(0, 1fr)) auto auto;
+}
+.adminNav .adminAnalytics {
+  background: #dcece5;
+  color: #145645;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.roomStats {
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+  margin: 20px auto;
+}
+.statsTools,
+.statsDates,
+.statsTotals dt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.statsTools,
+.statsDates {
+  justify-content: space-between;
+}
+.statsTools label {
+  font-size: 14px;
+  font-weight: 750;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-width: 0;
+}
+.statsTools select {
+  min-width: 0;
+  width: clamp(240px, 36vw, 480px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  padding: 10px 14px;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.statsTools button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-shrink: 0;
+}
+.statsTotals {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1.3fr)) repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+.statsTotals > div {
+  background: white;
+  padding: clamp(16px, 2vw, 26px);
+  border-radius: 20px;
+}
+.statsTotals dt {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.statsTotals dd {
+  font-size: clamp(27px, 3vw, 42px);
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  font-weight: 800;
+  margin: 18px 0 0;
+  overflow-wrap: anywhere;
+}
+.statsTotals > div:first-child {
+  background: #232320;
+  color: white;
+}
+.statsTotals > div:first-child dt {
+  color: #ffd4b8;
+}
+.statsTotals > div:nth-child(2) {
+  background: #ffdeca;
+}
+.statsTotals > div:nth-child(2) dt {
+  color: #823316;
+}
+.statsDates,
+.roomStats details {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.statsDates {
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.roomStats table,
+.statsEmpty {
+  margin: 22px 0 12px;
+  background: white;
+  border-radius: 20px;
+  overflow: hidden;
+  width: 100%;
+  border-spacing: 0;
+  font-size: 15px;
+}
+.roomStats :is(td, th),
+.statsEmpty {
+  padding: 16px 18px;
+  text-align: right;
+}
+.roomStats thead th {
+  font-size: 13px;
+  color: var(--muted);
+  background: #eeeae2;
+}
+.roomStats th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 340px;
+}
+.roomStats :is(td, th):not(:first-child) {
+  white-space: nowrap;
+}
+.roomStats tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+.roomStats td span {
+  display: none;
+}
+.roomStats small {
+  display: block;
+  font-size: 12px;
+  font-weight: 500;
+  margin-top: 4px;
+  color: var(--muted);
+}
+.statsEmpty {
+  text-align: center;
+}
+.roomStats summary {
+  cursor: pointer;
+  padding: 12px 0;
+  font-weight: 700;
+  color: var(--ink);
+}
+.roomStats details p {
+  max-width: 78ch;
+  margin: 0 0 9px;
+}
+@media (max-width: 1120px) {
+  .adminNav[data-analytics="true"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .adminNav[data-analytics="true"] button {
+    grid-column: span 2;
+  }
+  .adminNav[data-analytics="true"] :is(.adminAnalytics, .adminFlags) {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 920px) {
+  .statsTotals {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .statsTotals > div {
+    grid-column: span 2;
+  }
+  .statsTotals > div:nth-child(-n + 2) {
+    grid-column: span 3;
+  }
+  .roomStats table,
+  .roomStats tbody,
+  .roomStats tbody th {
+    display: block;
+  }
+  .roomStats thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .roomStats tbody tr {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 12px;
+    padding: 18px;
+  }
+  .roomStats tbody tr + tr {
+    border-top: 1px solid var(--line);
+  }
+  .roomStats tbody tr + tr > * {
+    border-top: 0;
+  }
+  .roomStats :is(td, th) {
+    text-align: left;
+    padding: 0;
+    white-space: normal;
+  }
+  .roomStats th:first-child {
+    grid-column: 1/-1;
+    max-width: 100%;
+  }
+  .roomStats td {
+    grid-column: span 2;
+    display: block;
+    font-weight: 700;
+  }
+  .roomStats td:nth-child(-n + 3) {
+    grid-column: span 3;
+  }
+  .roomStats td span {
+    display: block;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+}
+@media (max-width: 555px) {
+  .statsTools label {
+    flex: 1;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .statsTools select {
+    width: 100%;
+    padding: 10px;
+  }
+  .statsTools {
+    align-items: flex-end;
+  }
+  .statsTotals > div {
+    padding: 14px 10px;
+    border-radius: 15px;
+  }
+  .statsTotals dt {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .statsTotals dt svg {
+    width: 15px;
+    flex-shrink: 0;
+  }
+  .statsTotals dd {
+    margin-top: 10px;
+    font-size: clamp(21px, 6.6vw, 32px);
+  }
+  .statsDates {
+    display: grid;
+    font-size: 12px;
+  }
+  .statsTotals > div:nth-child(n + 3) svg {
+    display: none;
+  }
+}
+@media (max-width: 365px) {
+  .adminNav[data-analytics="true"] button {
+    grid-column: span 3;
+  }
+  .statsTotals dt svg {
+    display: none;
+  }
+}

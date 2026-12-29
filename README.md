@@ -263,6 +263,15 @@ Tap the lock and open **Host settings → Card library → Packs** or visit `/?a
 
 The catalogue and current selection are stored in `pack-directory.json` and `enabled-packs.json`. To supply custom initial ranges, set `CARD_DECKS` before first launch as shown in `.env.example`. Each edition has a display ID, a name, its QR region and edition identifier, a count and optionally a first number (`start`, default 1).
 
+### Room analytics
+
+Open **Host settings → Card library → Analytics** from Home or bookmark `/?admin=1&panel=matches&analytics=1`. Sign in with the private Home owner PIN. Anyone with that PIN and private access has the same owner privileges. Guests and TV screens have no analytics access. Use **Refresh** to read the latest totals. The page does not poll the server.
+
+- A session begins on the first card. Closing the room or 30 minutes without play ends that gathering. Returning to the same board after a break counts another session. A new game or rematch counts only when its first card is played.
+- A team counts once per session by its name, ignoring case. Three teams playing two games together count as three teams. Beat the Clock uses one shared team.
+- Game time includes the intervals between game actions, including guessing and scoring. Idle breaks, lobbies and gaps between games are excluded. Music time measures the matching game recording while playing. Pauses, previews and other music in the player are excluded.
+- Totals start with the first card after installation. No listening history is imported. The owner’s private device games count under Home. The server coalesces saves to `game-analytics.json` in its state directory. It keeps totals, room identifiers and labels, and first and last activity times. Analytics keeps no team roster, host email, invitation credential or song history.
+
 ### Card library
 
 The Home library follows a six-page structure. Keep this order and the existing bookmarked links when extending the admin interface. The first page controls a room’s playable set. The other five manage the underlying inventory. **Game flags** is an inbox shared across the pages.

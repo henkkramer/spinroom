@@ -20,6 +20,7 @@ import {
 import { api, message, type Room, type Track, type Result } from "./api";
 import { Modal, ErrorNote, ChangePin } from "./dialogs";
 import { Mark } from "./art";
+import { AnalyticsPage } from "./analytics";
 import { Auditions, AuditionBar, Listen } from "./audition";
 import {
   AdminNav,
@@ -932,9 +933,13 @@ function LibraryContent({ room, back }: LibraryProps) {
       back();
     }
   }
-  const [section, showSection] = useState<AdminPage>(() =>
-    room.onDevice ? "recordings" : initialPage(),
+  const canView = !!room.canViewAnalytics && room.host && !room.onDevice;
+  const [requested, showSection] = useState<AdminPage>(() =>
+    room.onDevice ? "recordings" : initialPage(canView),
   );
+  const section =
+    requested === "analytics" && !canView ? "recordings" : requested;
+  const analytics = section === "analytics";
   const years = section === "years",
     playlists = section === "playlists",
     packs = section === "packs",
@@ -989,7 +994,7 @@ function LibraryContent({ room, back }: LibraryProps) {
     return () => window.clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
-    if (selection && !since.current && !snapshot) return;
+    if (analytics || (selection && !since.current && !snapshot)) return;
     let active = true,
       timer: number;
     async function load() {
@@ -1024,7 +1029,7 @@ function LibraryContent({ room, back }: LibraryProps) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [refresh, selection]);
+  }, [refresh, selection, analytics]);
   // Saves update the row immediately. Coalesce room events while the host
   // works down the list and request only changes since the last snapshot.
   useEffect(() => {
@@ -1160,13 +1165,14 @@ function LibraryContent({ room, back }: LibraryProps) {
           page={section}
           go={go}
           count={review.flags.length}
+          analytics={canView}
           device={room.onDevice}
         />
         <div className="libHeading">
           <div>
             <div className="libKicker">
               <Disc3 size={17} />
-              Card library
+              {analytics ? "Owner" : "Card library"}
             </div>
             <h1>{pageDetails(section)[2]}</h1>
             <p>{description}</p>
@@ -1191,6 +1197,7 @@ function LibraryContent({ room, back }: LibraryProps) {
             </label>
           )}
         </div>
+        {analytics && <AnalyticsPage />}
         {visitedSelection && (
           <div hidden={!selection}>
             <GameSelection
@@ -1272,7 +1279,8 @@ function LibraryContent({ room, back }: LibraryProps) {
             />
           </div>
         )}
-        {!playlists &&
+        {!analytics &&
+          !playlists &&
           !albums &&
           job?.scope === "playlists" &&
           (job.running || job.paused) && (
