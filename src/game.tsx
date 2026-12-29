@@ -52,6 +52,51 @@ export function GameForm({
     }),
   );
   const [step, stepTo] = useState(focusStarters ? 2 : 0);
+  const [pool, showPool] = useState("");
+  useEffect(() => {
+    if (step !== 2 || !room.host || room.onDevice) return;
+    let active = true;
+    async function read() {
+      try {
+        const r = await api<import("./admin-pages").Sources>("game-sources", {
+          rules: { style: rules.style, completeOnly: !!rules.completeOnly },
+        });
+        if (!active) return;
+        const chosen = r.options.filter((o) => o.selected);
+        const packs = chosen.filter((o) => o.kind === "pack").length,
+          lists = chosen.length - packs;
+        showPool(
+          (r.custom ? "Individual" : "Default") +
+            " · " +
+            packs +
+            " " +
+            (packs === 1 ? "pack" : "packs") +
+            " · " +
+            lists +
+            " " +
+            (lists === 1 ? "playlist" : "playlists") +
+            " · " +
+            r.ready +
+            " ready",
+        );
+      } catch {
+        if (active) showPool("Open Selection to check sources.");
+      }
+    }
+    void read();
+    window.addEventListener("focus", read);
+    return () => {
+      active = false;
+      window.removeEventListener("focus", read);
+    };
+  }, [
+    step,
+    rules.style,
+    rules.completeOnly,
+    room.host,
+    room.onDevice,
+    room.mappingVersion,
+  ]);
   const [phones, choosePhones] = useState<boolean | null>(null);
   const pane = useRef<HTMLDivElement>(null);
   const custom = isNew(rules.style);
@@ -1226,15 +1271,18 @@ export function GameForm({
                 Save rules and timers for {title}. All games share teams and
                 DJs.
               </small>
-              {!room.onDevice && (
-                <a
-                  target="_blank"
-                  rel="noopener"
-                  className="setupLink"
-                  href="/?admin=1&panel=matches"
-                >
-                  Review cards and packs in a new tab ↗
-                </a>
+              {room.host && !room.onDevice && (
+                <>
+                  <small role="status">{pool}</small>
+                  <a
+                    target="_blank"
+                    rel="noopener"
+                    className="setupLink"
+                    href="/?admin=1&panel=matches&selection=1"
+                  >
+                    Songs for this game ↗
+                  </a>
+                </>
               )}
             </>
           )}

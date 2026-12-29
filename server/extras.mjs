@@ -71,7 +71,22 @@ export class Extras {
     this.home.changed();
   }
   review(change) {
-    if (change) {
+    if (change?.undo) {
+      const last = this.dismissed;
+      valid(
+        last &&
+          last.id === change.undo &&
+          last.entry.stamp === change.stamp &&
+          !this.files.flags[last.id],
+        "The flag changed or another flag was dismissed.",
+      );
+      const restored = { ...this.files.flags, [last.id]: last.entry };
+      this.home.store.save("game-flags", restored);
+      this.files.flags = restored;
+      this.dismissed = null;
+      this.home.mappingVersion++;
+      this.home.changed();
+    } else if (change) {
       const { id, stamp } = change;
       const current = this.review(null).flags.find((f) => f.id === id);
       valid(
@@ -83,6 +98,7 @@ export class Extras {
         const flags = { ...this.files.flags };
         delete flags[id];
         this.home.store.save("game-flags", flags);
+        this.dismissed = { id, entry: this.files.flags[id] };
         this.files.flags = flags;
       }
       this.home.mappingVersion++;
@@ -649,6 +665,11 @@ export class Extras {
             Object.hasOwn(this.files.piles, key),
           "Unknown card. Scan a pack card first.",
         );
+        if (b.stamp !== undefined)
+          valid(
+            this.files.flags["pile/" + key]?.stamp === b.stamp,
+            "This flag changed. Refresh game flags.",
+          );
         const labels = { ...this.files.piles, [key]: b.pile };
         this.home.store.save("pile-labels", labels);
         this.files.piles = labels;

@@ -7,7 +7,13 @@ export type Track = {
 };
 export type Result = Track & { token: string };
 export type Choices = { query: string; results: Result[] };
-export type Mapping = Track & { key: string; query: string };
+export const cardName = (r: { deck: string; number: number }) =>
+  r.deck + " " + String(r.number).padStart(3, "0");
+export type Mapping = Track & {
+  key: string;
+  query: string;
+  reference?: { deck: string; number: number };
+};
 export type Rules = {
   style:
     | "classic"

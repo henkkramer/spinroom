@@ -47,6 +47,7 @@ try {
     const page = await context.newPage();
     pages.push(page);
     page.setDefaultTimeout(6500);
+    page.setDefaultNavigationTimeout(20000);
     page.on("pageerror", (err) => errors.push(err.message));
     await page.goto(url + path);
     await page.locator("h1").first().waitFor();
@@ -394,14 +395,34 @@ try {
   assert.equal(await host.locator("dialog .djLine strong").innerText(), "Alex");
   await click(host, "Close");
   await host.goto(url + "/?admin=1&panel=matches");
-  await click(host, "Card years");
-  await text(host, "5 of 6 years available");
-  await click(host, "Match years");
+  const libraryTab = async (name) => {
+    if (
+      [
+        "Game selection",
+        "Recordings",
+        "Packs",
+        "Playlists",
+        "Albums",
+        "Card years",
+      ].includes(name)
+    ) {
+      await host.locator(".adminNav").waitFor();
+      const pageButton = host.locator(
+        '.adminNav button[aria-label="' + name + '"]',
+      );
+      if (!(await pageButton.isVisible()))
+        await host.locator(".pageChooser").click();
+      await pageButton.click();
+    } else await click(host, name);
+  };
+  await libraryTab("Card years");
+  await text(host, "5 / 6 dated");
+  await click(host, "Match from saved data");
   await host.getByText(/suggestions matched/).waitFor();
   await host.setViewportSize({ width: 390, height: 844 });
   const input = host.getByLabel("Year for DEMO 90001");
   await input.fill("1975");
-  await click(host, "Override");
+  await click(host, "Correct");
   await text(host, "DEMO 90001 · Saved 1975");
   await shot(host, "years");
   await host.reload();
@@ -417,28 +438,31 @@ try {
       document.querySelector('[aria-label="Year for DEMO 90001"]')?.value ===
       "1974",
   );
-  await click(host, "Packs");
+  await libraryTab("Packs");
   const extra = host.getByRole("checkbox", { name: "Bonus songs · EXTRA" });
   await extra.check();
-  await click(host, "Recordings");
-  await click(host, "Packs");
+  await libraryTab("Recordings");
+  await libraryTab("Packs");
   assert(await extra.isChecked());
-  await host.locator(".syncDetails summary").click();
+  await click(host, "Save owned packs");
+  await text(host, "Pack selection saved.");
   await host.getByLabel("Packs to sync").selectOption("EXTRA");
-  await click(host, "Save & sync to Roon");
-  await host.getByText(/Finished · EXTRA · 2 \/ 2/).waitFor();
+  await host
+    .getByRole("button", { name: /Match missing songs & years \(2\)/ })
+    .click();
+  await host.getByText(/Check complete · EXTRA · 2 \/ 2/).waitFor();
   await host.getByText(/2 cards · 2 linked · 2 dated/).waitFor();
   await shot(host, "packs");
   await extra.uncheck();
-  await click(host, "Save packs");
+  await click(host, "Save owned packs");
   await text(host, "Pack selection saved.");
   await host.reload();
   await extra.waitFor();
   assert.equal(await extra.isChecked(), false);
   await extra.check();
-  await click(host, "Save packs");
+  await click(host, "Save owned packs");
   await host.getByText(/2 cards · 2 linked · 2 dated/).waitFor();
-  await click(host, "Recordings");
+  await libraryTab("Recordings");
   await host.getByText("of 8 cards linked").waitFor();
   assert.deepEqual(errors, []);
   console.log(
@@ -448,7 +472,8 @@ try {
 } catch (e) {
   console.error("page errors", errors);
   for (const [i, page] of pages.entries())
-    console.log(i, (await page.locator("body").innerText()).slice(0, 480));
+    if (!page.isClosed())
+      console.log(i, (await page.locator("body").innerText()).slice(0, 480));
   throw e;
 } finally {
   await browser?.close();

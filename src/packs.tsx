@@ -1,6 +1,7 @@
+import { useDraft, SaveBar, reconcile, Bulk } from "./admin-drafts";
 import { usePages } from "./admin-pages";
 import { useEffect, useState } from "react";
-import { Check, Disc3, RefreshCw, Search, Pause, Save } from "lucide-react";
+import { Check, RefreshCw, Search } from "lucide-react";
 import { api, message } from "./api";
 import { ErrorNote } from "./dialogs";
 
@@ -13,12 +14,15 @@ type Pack = {
 };
 type Selection = {
   options: Pack[];
+  inPlay: string[];
   selected: string[];
   version: number;
   online: boolean;
   warning?: string;
 };
 type Props = {
+  active: boolean;
+  go: (page: "recordings" | "years", deck: string) => void;
   rows: { deck: string; status: string; date?: { year: number } }[];
   job?: {
     running: boolean;
@@ -31,7 +35,7 @@ type Props = {
   } | null;
   reload: () => void;
 };
-export function PackPanel({ rows, job, reload }: Props) {
+export function PackPanel({ rows, job, reload, active, go }: Props) {
   const [data, setData] = useState<Selection>();
   const [selected, setSelected] = useState<string[]>([]);
   const [scope, setScope] = useState("");
@@ -48,14 +52,27 @@ export function PackPanel({ rows, job, reload }: Props) {
     try {
       const response = await api<Selection>("packs", { refresh });
       setData(response);
-      setSelected(response.selected);
-      setScope(
-        job?.scope === "sync" &&
-          job.paused &&
-          response.selected.includes(job.deck)
-          ? job.deck
-          : "",
-      );
+      const ids = response.options.map((p) => p.id);
+      if (dirty) {
+        const gone = data?.options.filter(
+          (p) => selected.includes(p.id) && !ids.includes(p.id),
+        );
+        if (gone?.length)
+          setInfo(
+            "No longer available · " + gone.map((p) => p.name).join(", "),
+          );
+        setSelected(
+          reconcile(data?.selected ?? [], selected, response.selected, ids),
+        );
+      } else setSelected(response.selected);
+      if (!scope || !response.selected.includes(scope))
+        setScope(
+          job?.scope === "sync" &&
+            job.paused &&
+            response.selected.includes(job.deck)
+            ? job.deck
+            : "",
+        );
     } catch (e) {
       setError(message(e));
     } finally {
@@ -63,20 +80,19 @@ export function PackPanel({ rows, job, reload }: Props) {
     }
   }
   useEffect(() => {
-    void load();
-  }, []);
+    if (active) void load();
+  }, [active]);
   const dirty =
     !!data &&
     (selected.length !== data.selected.length ||
       selected.some((id) => !data.selected.includes(id)));
-  async function submit(action: "save" | "sync" | "pause") {
-    if (!data || busy) return;
+  async function submit(action: "save" | "sync") {
+    if (!data || busy) return false;
     setError("");
     setBusy(true);
     setInfo("");
     try {
-      if (action === "pause") await api("match-pause");
-      else {
+      {
         if (dirty) {
           const saved = await api<Selection>("pack-save", {
             selected,
@@ -97,8 +113,10 @@ export function PackPanel({ rows, job, reload }: Props) {
           );
         }
       }
+      return true;
     } catch (e) {
       setError(message(e));
+      return false;
     } finally {
       setBusy(false);
       reload();
@@ -122,11 +140,11 @@ export function PackPanel({ rows, job, reload }: Props) {
       (a, b) =>
         a.market.localeCompare(b.market) || a.name.localeCompare(b.name),
     );
-  const { visible: pageRows, pager } = usePages(
-    visible,
-    JSON.stringify([market, query, owned]),
-    24,
-  );
+  const {
+    visible: pageRows,
+    pager,
+    heading,
+  } = usePages(visible, JSON.stringify([market, query, owned]), 24);
   const stats = new Map<string, { links: number; years: number }>();
   for (const row of rows) {
     const value = stats.get(row.deck) ?? { links: 0, years: 0 };
@@ -134,11 +152,19 @@ export function PackPanel({ rows, job, reload }: Props) {
     if (row.date) value.years++;
     stats.set(row.deck, value);
   }
-  const progress =
-    job &&
-    job.scope !== "playlists" &&
-    (job.running || job.paused || job.scope === "sync");
-  const count = enabled.reduce((n, p) => p.count + n, 0);
+  function discard() {
+    setSelected(data?.selected ?? []);
+    setInfo("");
+    setScope("");
+    setError("");
+  }
+  useDraft("packs", dirty, () => submit("save"), discard);
+  const remaining = rows.filter(
+    (r) =>
+      r.deck !== "Roon" &&
+      (!scope || r.deck === scope) &&
+      (!r.date || !["matched", "manual"].includes(r.status)),
+  ).length;
   return (
     <section className="packPanel">
       <div className="packFilter">
@@ -172,86 +198,49 @@ export function PackPanel({ rows, job, reload }: Props) {
         {data?.online && (
           <button
             className="textBtn"
-            disabled={busy || dirty}
+            disabled={busy}
             onClick={() => load(true)}
           >
-            Refresh list
+            Refresh catalogue
           </button>
         )}
       </div>
-      {job?.scope === "playlists" && job.running ? (
-        <p className="packNote">
-          Playlist sync is running. Pause it in Playlists to change packs.
-        </p>
-      ) : (
-        (enabled.length > 0 || job?.running) && (
-          <details className="syncDetails">
-            <summary>
-              {enabled.length} selected · {count.toLocaleString("en")} cards ·{" "}
-              {job?.running ? "Syncing…" : "Sync to Roon"}
-            </summary>
-            <div className="libProgress">
-              <div>
-                <p>
-                  Sync looks for unresolved recordings and missing years while
-                  Roon is idle. Check suggested dates against your cards.
-                </p>
-                {progress && (
-                  <small role="status">
-                    {job.running
-                      ? "Checking"
-                      : job.paused
-                        ? "Paused"
-                        : "Finished"}{" "}
-                    · {job.deck || "All enabled packs"} · {job.done} /{" "}
-                    {job.total} {job.waiting && " · " + job.waiting}
-                  </small>
-                )}
-              </div>
-              <div className="packActions">
-                {job?.running ? (
-                  <button
-                    className="primary"
-                    disabled={busy}
-                    onClick={() => submit("pause")}
-                  >
-                    <Pause size={17} /> Pause sync
-                  </button>
-                ) : (
-                  <>
-                    <select
-                      aria-label="Packs to sync"
-                      disabled={busy || !enabled.length}
-                      value={scope}
-                      onChange={(e) => setScope(e.target.value)}
-                    >
-                      <option value="">All enabled packs</option>
-                      {enabled.map((p) => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} · {p.id}
-                        </option>
-                      ))}
-                    </select>
-                    <button
-                      className="primary"
-                      disabled={busy || !enabled.length}
-                      onClick={() => submit("sync")}
-                    >
-                      <RefreshCw size={17} />
-                      {dirty
-                        ? "Save & sync to Roon"
-                        : job?.paused &&
-                            job.scope === "sync" &&
-                            job.deck === scope
-                          ? "Resume sync"
-                          : "Sync to Roon"}
-                    </button>
-                  </>
-                )}
-              </div>
-            </div>
-          </details>
-        )
+      {!!data?.selected.length && (
+        <div className="packRun">
+          <select
+            aria-label="Packs to sync"
+            disabled={busy || dirty}
+            value={scope}
+            onChange={(e) => setScope(e.target.value)}
+          >
+            <option value="">All enabled packs</option>
+            {options
+              .filter((p) => data.selected.includes(p.id))
+              .map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} · {p.id}
+                </option>
+              ))}
+          </select>
+          <button
+            className="primary"
+            disabled={busy || dirty || !remaining || job?.running}
+            onClick={() => submit("sync")}
+          >
+            <RefreshCw size={15} /> Match missing songs &amp; years ({remaining}
+            )
+          </button>
+          <small>
+            {dirty ? "Save changes first. " : ""}Roon checks{" "}
+            {scope || "all enabled packs"} while idle.
+          </small>
+          <button className="textBtn" onClick={() => go("recordings", scope)}>
+            Recordings
+          </button>
+          <button className="textBtn" onClick={() => go("years", scope)}>
+            Card years
+          </button>
+        </div>
       )}
       {info && (
         <p role="status" className="libNotice">
@@ -263,33 +252,23 @@ export function PackPanel({ rows, job, reload }: Props) {
         <p>Loading available packs…</p>
       ) : (
         <>
-          <div className="packSummary">
-            <span>
-              {visible.length} of {options.length} packs
-              {dirty ? " · Unsaved" : ""}{" "}
-              {data && !data.online ? "· Offline list" : ""}
-            </span>
-            <button
-              className="soft"
-              onClick={() => load()}
-              disabled={busy || !dirty}
-            >
-              Discard changes
-            </button>
-            <button
-              className="primary"
-              disabled={!dirty || busy || job?.running}
-              onClick={() => submit("save")}
-            >
-              <Save size={16} />
-              Save packs
-            </button>
-          </div>
-          <p className="packNote">
-            {job?.running ? "Pause the current run to change packs. " : ""}
-            Disabled packs leave random draws and matching. Saved links,
-            suggestions and years stay on this server.
-          </p>
+          <small>
+            {data && !data.online ? "Offline catalogue · " : ""}Disabled packs
+            keep saved links and years.
+          </small>
+          <Bulk
+            size={24}
+            total={visible.length}
+            disabled={busy || job?.running}
+            change={(on) => {
+              const next = new Set(selected);
+              for (const p of visible) on ? next.add(p.id) : next.delete(p.id);
+              setSelected([...next]);
+              setScope("");
+              setInfo("");
+            }}
+          />
+          {heading}
           {visible.length === 0 && <p>No packs match these filters.</p>}
           <div className="packGrid">
             {pageRows.map((p) => {
@@ -324,7 +303,8 @@ export function PackPanel({ rows, job, reload }: Props) {
                     </small>
                     <strong>{p.name}</strong>
                     <small>
-                      <Disc3 size={14} />
+                      {isOn ? "Enabled · " : ""}
+                      {data?.inPlay.includes(p.id) ? "In play · " : ""}
                       {p.count} cards
                       {saved
                         ? " · " +
@@ -340,6 +320,16 @@ export function PackPanel({ rows, job, reload }: Props) {
             })}
           </div>
           {pager}
+          <SaveBar
+            saved={data?.selected.length ?? 0}
+            total={enabled.length}
+            dirty={dirty}
+            busy={busy}
+            disabled={job?.running}
+            save={() => submit("save")}
+            discard={discard}
+            label="Save owned packs"
+          />
         </>
       )}
     </section>

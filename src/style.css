@@ -1531,3 +1531,15 @@ dialog .teamTurn {
     grid-template-columns: 1fr;
   }
 }
+
+.settingsGroup {
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  color: #8e3915;
+}
+.settingsGroup:first-child {
+  border-top: 0;
+  padding-top: 0;
+}

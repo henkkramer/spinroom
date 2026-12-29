@@ -1569,3 +1569,61 @@ test("Game selection keeps sync inventory, filters shared playlist tracks and su
   );
   assert(!JSON.stringify(room.snapshot(guest, true)).includes(playlist.name));
 });
+
+test("Selection previews use the game pool and do not write inventory or restrict scans", async () => {
+  const { room, run, data, select, sync } = setup();
+  await select([pop, soul], "packs");
+  await sync();
+  const before = structuredClone(data);
+  const state = await run("game-sources");
+  assert.equal(state.ready, room.table.readyCount());
+  const change = { version: state.version, tokens: null, mode: "both" };
+  const preview = await run("game-sources", { preview: change });
+  assert.equal(preview.ready, 7);
+  assert.deepEqual(data, before);
+  const result = await run("game-sources-save", change);
+  assert.equal(result.ready, room.table.readyCount());
+  assert.equal(result.ready, preview.ready);
+  assert.equal(room.settings.gameSources, undefined);
+  assert.equal(data.playlists.mode, "both");
+  assert.deepEqual(data.playlists.enabled, [pop, soul]);
+  const dates = await run("game-sources", { rules: { style: "timeline" } });
+  assert.equal(dates.ready, room.table.pool(true, false).length);
+  const { key } = room.table.pool()[0].code;
+  room.table.tools.files.holds[key] = { stamp: "held" };
+  const complete = await run("game-sources", {
+    rules: { style: "classic", completeOnly: true },
+  });
+  assert.equal(complete.held, 1);
+  assert.equal(complete.ready, room.table.pool(false, true).length);
+  const options = await run("playlists");
+  await run("playlist-save", { version: options.version, enabled: [pop] });
+  assert.equal(data.playlists.mode, "both");
+  const changed = await run("game-sources");
+  assert.equal(
+    changed.options.at(-1).ref,
+    result.options.find((o) => o.name === "Dance floor").ref,
+  );
+  await assert.rejects(
+    run("game-sources-save", { version: result.version, tokens: ["0"] }),
+    /source list changed/,
+  );
+});
+test("A stale pause cannot affect another job and guests cannot read sync progress", async () => {
+  const { run, select, room } = setup();
+  await select([pop], "both");
+  room.library.schedule = () => {};
+  await run("playlist-sync", { version: (await run("playlists")).version });
+  const { job } = await run("library-status");
+  assert(job.id && job.running);
+  await assert.rejects(run("library-status", {}, guest));
+  await assert.rejects(run("library-pause", { id: job.id }, guest));
+  assert((await run("library-pause", { id: job.id })).job.paused);
+  const resumed = await run("library-resume", { id: job.id });
+  assert(resumed.job.running);
+  assert.equal(resumed.job.id, job.id);
+  await run("library-pause", { id: job.id });
+  await run("match-start", { scope: "all" });
+  await assert.rejects(run("library-pause", { id: job.id }), /job changed/);
+  assert((await run("library-status")).job.running);
+});

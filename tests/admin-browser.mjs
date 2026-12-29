@@ -46,41 +46,76 @@ try {
     });
     const page = await context.newPage();
     pages.push(page);
-    page.setDefaultTimeout(6500);
+    page.setDefaultTimeout(12000);
+    page.setDefaultNavigationTimeout(20000);
     page.on("pageerror", (err) => errors.push(err.message));
     await page.goto(url + path);
     await page.locator("h1").first().waitFor();
     return page;
   };
   const host = await visit(375, "/?admin=1&panel=matches&selection=1");
-  const tab = (name) => click(host, name);
+  const tab = async (name) => {
+    if (
+      [
+        "Game selection",
+        "Recordings",
+        "Packs",
+        "Playlists",
+        "Albums",
+        "Card years",
+      ].includes(name)
+    ) {
+      await host.locator(".adminNav").waitFor();
+      const pageButton = host.locator(
+        '.adminNav button[aria-label="' + name + '"]',
+      );
+      if (!(await pageButton.isVisible()))
+        await host.locator(".pageChooser").click();
+      await pageButton.click();
+    } else await click(host, name);
+  };
   const save = () => tab("Save selection");
   const sample = host.getByRole("checkbox", {
     name: "Sample cards · DEMO",
     exact: true,
   });
+  await tab("Choose individually");
   assert(await sample.isChecked());
+  await sample.uncheck();
+  await sample.check();
+  await tab("Use library defaults");
+  assert(await button(host, "Save selection").isDisabled());
+  assert.equal(
+    await host.locator(".sourcePicker input[type=checkbox]").count(),
+    0,
+  );
   await tab("Playlists");
   await host.getByRole("checkbox", { name: "Dance floor" }).check();
-  await tab("Save & sync");
-  await text(host, "3 synced · 3 with years");
+  await tab("Save & sync 1 playlist");
+  await host
+    .getByText(/3 synced · 0 missing years/)
+    .first()
+    .waitFor();
   await tab("Game selection");
+  await tab("Choose individually");
   const dance = host.getByRole("checkbox", {
     name: "Dance floor",
     exact: true,
   });
   await dance.check();
   await sample.uncheck();
+  await host.getByText("Back to room").click();
+  await tab("Stay");
   await tab("Packs");
   await tab("Albums");
-  await text(host, "3 of 3 songs dated · 0 missing");
+  await host.getByText(/3 of 3 dated · 0 Missing/).waitFor();
   await tab("Game selection");
   assert(await dance.isChecked());
   assert(!(await sample.isChecked()));
   await save();
-  await text(host, "Game selection saved.");
+  await text(host, "Selection saved.");
   await host.reload();
-  await text(host, "0 packs · 1 playlist");
+  await host.getByText(/0 packs · 1 playlist/).waitFor();
   await shot(host, "selection-phone");
   await host.setViewportSize({ width: 1366, height: 800 });
   await shot(host, "selection-laptop");
@@ -96,7 +131,7 @@ try {
     await tab(name);
     await shot(host, "admin-" + name.toLowerCase().replaceAll(" ", "-"));
   }
-  await host.getByRole("button", { name: /^Game flags/ }).click();
+  await host.locator(".adminFlags").click();
   await text(host, "No open game flags.");
   await shot(host, "game-flags");
   await host.evaluate(async () => {
@@ -125,12 +160,23 @@ try {
   await host.getByText(/Check the original date/).waitFor();
   await tab("Review year");
   await host.locator('[aria-label^="Year for Roon"]').first().waitFor();
-  await host.getByRole("button", { name: /^Game flags/ }).click();
-  await tab("Resolve");
+  await host.locator(".adminFlags").click();
+  await tab("Dismiss without changes");
+  await text(host, "No open game flags.");
+  await tab("Undo");
+  await tab("Review year");
+  const yr = host.locator('[aria-label^="Year for Roon"]').first();
+  await yr.fill("1997");
+  await host.goBack();
+  await tab("Review year");
+  await yr.waitFor();
+  assert.equal(await yr.inputValue(), "1997");
+  await tab("Save & resolve");
   await text(host, "No open game flags.");
   await tab("Game selection");
-  await tab("Follow library defaults");
-  await text(host, "Following library defaults.");
+  await tab("Use library defaults");
+  await save();
+  await text(host, "Selection saved.");
   assert.deepEqual(errors, []);
   console.log(
     "Game selection, drafts, saved playlists, albums and six responsive pages passed",

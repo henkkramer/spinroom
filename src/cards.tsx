@@ -620,8 +620,11 @@ export function Cards({
                 : "Scan a card"}
         </button>
         {board.readyCards === 0 && room.host && !room.onDevice ? (
-          <a className="light packLink" href="/?admin=1&panel=matches&packs=1">
-            Choose songs
+          <a
+            className="light packLink"
+            href="/?admin=1&panel=matches&selection=1"
+          >
+            Songs for this game
           </a>
         ) : (
           <button
@@ -1097,9 +1100,9 @@ export function Cards({
                           <small>
                             Need {rules.coop ? 2 : board.scores.length + 1}{" "}
                             dated matches to deal and play.{" "}
-                            {!room.onDevice && (
-                              <a href="/?admin=1&panel=matches&packs=1">
-                                Choose songs
+                            {room.host && !room.onDevice && (
+                              <a href="/?admin=1&panel=matches&selection=1">
+                                Songs for this game
                               </a>
                             )}
                           </small>

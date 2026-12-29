@@ -100,12 +100,18 @@ try {
     });
   };
   await host.goto(url);
-  await host.getByText("3 synced · 0 with years").waitFor();
-  await tap("Albums");
+  await host.getByText(/3 synced · 3 missing years/).waitFor();
   await host
-    .getByRole("checkbox", { name: "Search MusicBrainz", exact: true })
+    .getByRole("checkbox", { name: "MusicBrainz", exact: true })
     .check();
-  await host.getByRole("checkbox", { name: /Also search Apple/ }).check();
+  await host.getByRole("checkbox", { name: /Apple fallback/ }).check();
+  await tap("Find by album for Dance floor");
+  await host.locator(".albumPanel").waitFor();
+  assert(await host.getByRole("checkbox", { name: "MusicBrainz" }).isChecked());
+  assert(
+    await host.getByRole("checkbox", { name: /Apple fallback/ }).isChecked(),
+  );
+  assert.deepEqual(seen, []);
   await shot("album-start");
   await tap("Find by album for Dance floor");
   await host.getByText("Reading albums in Roon").waitFor();
@@ -115,11 +121,11 @@ try {
   await host
     .getByText("Dance floor · 2 songs dated · 1 still missing")
     .waitFor();
-  await host.getByText("2 of 3 songs dated · 1 missing").waitFor();
+  await host.getByText(/2 of 3 dated · 1 Missing/).waitFor();
   assert.deepEqual(seen, ["musicbrainz.org", "itunes.apple.com"]);
   await shot("album-result");
   await tap("Review years");
-  await host.getByText("2 of 3 years available").waitFor();
+  await host.getByText("2 / 3 dated").waitFor();
   assert.equal(
     await host.getByText("iTunes album · Volume 5 · 1995").count(),
     2,
