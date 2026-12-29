@@ -127,7 +127,7 @@ try {
     await host.getByLabel("Team name", { exact: true }).fill("Night Owls");
     await host.getByText(/Everyone can help. After each card/).waitFor();
     await click(host, "Earn time");
-    await click(host, "Easy +5");
+    await click(host, "Easy +8");
     await fit();
     await shot(host, "clock-settings");
   });
@@ -153,8 +153,16 @@ try {
   await text(host, "Passed · No point");
   await setup();
   await click(host, "One phone");
-  await pick("Close Call");
+  await pick("Close Call", async () => {
+    await host.getByLabel("Rounds", { exact: true }).fill("4");
+    await host.getByLabel("Multiplier ×", { exact: true }).fill("3");
+    await host.getByLabel("Uses per team", { exact: true }).fill("2");
+    await host.getByRole("switch", { name: "Sudden death" }).click();
+    await fit();
+    await shot(host, "close-rules");
+  });
   await draw();
+  await host.getByRole("checkbox", { name: /×3 points · 2 left/ }).check();
   await click(host, "Previous year");
   assert.equal(await host.getByLabel("Year guess").inputValue(), "1994");
   await shot(host, "sealed-year");
@@ -168,6 +176,12 @@ try {
   await shot(tv, "tv-ranges");
   await button(host, "Dispute year").waitFor();
   await shot(tv, "tv-year");
+  await tv
+    .locator(".tvBet b")
+    .getByText("×3", { exact: true })
+    .or(tv.locator(".tvBet b", { hasText: "×3" }))
+    .first()
+    .waitFor();
   await click(host, "Dispute year");
   await host.getByLabel("Corrected year").fill("1995");
   await click(host, "Rescore");
@@ -233,6 +247,7 @@ try {
   await pick("Risk the Stack", async () => {
     await host.getByLabel("Rounds", { exact: true }).fill("7");
     await host.getByRole("switch", { name: "Change every third card" }).click();
+    await host.getByRole("switch", { name: "Other teams vote" }).click();
     await fit();
   });
   await text(host, "Round 1 of 7");

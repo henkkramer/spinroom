@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ChevronDown,
@@ -31,13 +31,31 @@ import { Mark, Record, Sleeve } from "./art";
 import { Invite, Request, Settings, Modal } from "./dialogs";
 import { Cards } from "./cards";
 import { Scoreboard } from "./turntable";
-import { CardLibraryPage } from "./library";
+
 import "@fontsource-variable/dm-sans";
 import "@fontsource/bricolage-grotesque/latin-800.css";
 import "./style.css";
 import "./table.css";
 import "./turntable.css";
 import "./phone.css";
+
+// Guests and TV screens do not need the library editors.
+const LibraryEditor = lazy(async () => ({
+  default: (await import("./library")).CardLibraryPage,
+}));
+function CardLibraryPage(props: { room: Room; back?: () => void }) {
+  return (
+    <Suspense
+      fallback={
+        <div className="launch" role="status">
+          Opening the card library…
+        </div>
+      }
+    >
+      <LibraryEditor {...props} />
+    </Suspense>
+  );
+}
 
 function Progress({ track, running }: { track: Track; running: boolean }) {
   const [offset, setOffset] = useState(0);

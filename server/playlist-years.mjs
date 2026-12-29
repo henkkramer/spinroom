@@ -7,7 +7,7 @@ import {
   alternateCredit,
 } from "./cards.mjs";
 
-const validYear = (value) =>
+export const validYear = (value) =>
   Number.isInteger(value) &&
   value >= 1000 &&
   value <= new Date().getFullYear() + 1;
@@ -47,7 +47,7 @@ const titleForDate = (s) =>
     ),
   );
 const titleKey = (s) => titleForDate(s).replaceAll(" ", "");
-function supportedArtist(track, artist) {
+export function supportedArtist(track, artist) {
   if (!artist || alternateCredit({ title: track.title, artist }, track.artist))
     return false;
   const credits = track.artist.replace(/\s+\/\s+/g, ", ");
@@ -189,7 +189,7 @@ export function localYears(library) {
 function quote(s) {
   return '"' + s.replace(/["\\]/g, "\\$&") + '"';
 }
-const metadataHeaders = {
+export const metadataHeaders = {
   "User-Agent": "Spinroom/0.1.0 (https://github.com/henkkramer/spinroom)",
   Accept: "application/json",
 };
@@ -290,6 +290,10 @@ function recordingYears(track, rows, source) {
 
 // Optional second source. For long Roon credit lists a query with every
 // writer hides most hits. Fetch title candidates and check the credits here.
+export const appleCountry = () =>
+  /^[a-z]{2}$/i.test(process.env.ITUNES_COUNTRY || "")
+    ? process.env.ITUNES_COUNTRY.toUpperCase()
+    : "NL";
 export async function appleYear(track, fetcher) {
   const title = titleForDate(track.title);
   if (!title || !words(track.artist)) return;
@@ -297,9 +301,7 @@ export async function appleYear(track, fetcher) {
   const url = new URL("https://itunes.apple.com/search");
   url.search = new URLSearchParams({
     term: many ? title : title + " " + words(track.artist),
-    country: /^[a-z]{2}$/i.test(process.env.ITUNES_COUNTRY || "")
-      ? process.env.ITUNES_COUNTRY.toUpperCase()
-      : "NL",
+    country: appleCountry(),
     media: "music",
     entity: "song",
     limit: "50",

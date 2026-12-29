@@ -22,7 +22,13 @@ const formatDate = new Intl.DateTimeFormat(undefined, {
 function levelName(mode: string, level: number) {
   return mode === "fixed"
     ? level + " min"
-    : (level === 1 ? "Hard" : level === 3 ? "Medium" : "Easy") +
+    : (level === 1
+        ? "Legacy"
+        : level === 3
+          ? "Hard"
+          : level === 5
+            ? "Medium"
+            : "Easy") +
         " +" +
         level +
         "s";
@@ -88,7 +94,7 @@ export function ClockScores() {
       </div>
       {mode && (
         <div role="group" aria-label="Clock level" className="scoreLevels">
-          {[0, 1, 3, 5].map((x) => (
+          {(mode === "earn" ? [0, 3, 5, 8, 1] : [0, 1, 3, 5]).map((x) => (
             <button
               type="button"
               className="soft"

@@ -353,3 +353,13 @@ dialog:has(.gameForm) .dialogBody > .line {
     font-size: 13px;
   }
 }
+
+.setupPane .closeField {
+  display: grid;
+  grid-template-columns: minmax(110px, 1fr) 78px;
+  max-width: 320px;
+  column-gap: 12px;
+}
+.setupPane .closeField input {
+  width: 100%;
+}

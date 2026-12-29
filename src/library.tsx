@@ -21,7 +21,21 @@ import { api, message, type Room, type Track, type Result } from "./api";
 import { Modal, ErrorNote, ChangePin } from "./dialogs";
 import { Mark } from "./art";
 import { Auditions, AuditionBar, Listen } from "./audition";
-import { PlaylistPanel, PlaylistProgress, type LibraryJob } from "./playlists";
+import {
+  AdminNav,
+  GameSelection,
+  initialPage,
+  pageDetails,
+  useFlags,
+  FlagInbox,
+  type AdminPage,
+} from "./admin-pages";
+import {
+  AlbumsPanel,
+  PlaylistPanel,
+  PlaylistProgress,
+  type LibraryJob,
+} from "./playlists";
 import { PackPanel } from "./packs";
 import "./library.css";
 
@@ -669,15 +683,17 @@ function YearRow({
 }
 
 function YearPanel({
+  initialQuery = "",
   rows,
   deck,
   reload,
 }: {
+  initialQuery?: string;
   rows: Card[];
   deck: string;
   reload: () => void;
 }) {
-  const [query, search] = useState(""),
+  const [query, search] = useState(initialQuery),
     [page, setPage] = useState(0);
   const [filter, setFilter] = useState("All");
   const [notice, setNotice] = useState("");
@@ -694,22 +710,24 @@ function YearPanel({
   const chosen = rows.filter(
     (r) =>
       (filter === "All" || status(r) === filter) &&
-      tidy(query)
-        .split(" ")
-        .every(
-          (q) =>
-            tidy(
-              [
-                cardName(r),
-                r.source?.title,
-                r.source?.artist,
-                r.target?.title,
-                r.target?.artist,
-                r.date?.year,
-                r.date?.source,
-              ].join(" "),
-            ).includes(q) || String(r.number) === q,
-        ),
+      (query && query === initialQuery
+        ? cardName(r) === initialQuery
+        : tidy(query)
+            .split(" ")
+            .every(
+              (q) =>
+                tidy(
+                  [
+                    cardName(r),
+                    r.source?.title,
+                    r.source?.artist,
+                    r.target?.title,
+                    r.target?.artist,
+                    r.date?.year,
+                    r.date?.source,
+                  ].join(" "),
+                ).includes(q) || String(r.number) === q,
+            )),
   );
   const current = Math.min(
       page,
@@ -914,22 +932,42 @@ function LibraryContent({ room, back }: LibraryProps) {
       back();
     }
   }
-  const [years, setYears] = useState(
-    !room.onDevice && new URLSearchParams(location.search).has("years"),
+  const [section, showSection] = useState<AdminPage>(() =>
+    room.onDevice ? "recordings" : initialPage(),
   );
-  const [packs, setPacks] = useState(
-    !room.onDevice && new URLSearchParams(location.search).has("packs"),
-  );
-  const [playlists, setPlaylists] = useState(
-    !room.onDevice && new URLSearchParams(location.search).has("playlists"),
-  );
-  const [visitedLists, visitLists] = useState(playlists);
-  const sources = packs || playlists;
-  // Keep the draft and filters mounted while comparing recordings and years.
-  const [visitedPacks, setVisitedPacks] = useState(packs);
-  useEffect(() => {
-    if (packs) setVisitedPacks(true);
-  }, [packs]);
+  const years = section === "years",
+    playlists = section === "playlists",
+    packs = section === "packs",
+    albums = section === "albums",
+    selection = section === "selection";
+  const sources = !years && section !== "recordings";
+  const [visitedLists, visitLists] = useState(playlists),
+    [visitedPacks, visitPacks] = useState(packs),
+    [visitedSelection, visitSelection] = useState(selection);
+  const [initialQuery, focusYear] = useState("");
+  const review = useFlags(!room.onDevice, room.mappingVersion);
+  const [, , , description] = pageDetails(section);
+  function go(next: AdminPage) {
+    showSection(next);
+    if (next === "packs") visitPacks(true);
+    if (next === "playlists") visitLists(true);
+    if (next === "selection") visitSelection(true);
+    if (next === "flags") review.reload();
+    focusYear("");
+    if (!room.onDevice)
+      window.history.replaceState(
+        null,
+        "",
+        "/?admin=1&panel=matches" +
+          (next === "recordings" ? "" : "&" + next + "=1"),
+      );
+    window.scrollTo(0, 0);
+  }
+  function reviewYears(id: string) {
+    setDeck(id);
+    go("years");
+    setPage(0);
+  }
   const [changingPin, setChangingPin] = useState(false);
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [deck, setDeck] = useState("");
@@ -951,6 +989,7 @@ function LibraryContent({ room, back }: LibraryProps) {
     return () => window.clearTimeout(timer);
   }, [notice]);
   useEffect(() => {
+    if (selection && !since.current && !snapshot) return;
     let active = true,
       timer: number;
     async function load() {
@@ -985,7 +1024,7 @@ function LibraryContent({ room, back }: LibraryProps) {
       active = false;
       window.clearTimeout(timer);
     };
-  }, [refresh]);
+  }, [refresh, selection]);
   // Saves update the row immediately. Coalesce room events while the host
   // works down the list and request only changes since the last snapshot.
   useEffect(() => {
@@ -1117,30 +1156,20 @@ function LibraryContent({ room, back }: LibraryProps) {
         </a>
       </div>
       <main>
+        <AdminNav
+          page={section}
+          go={go}
+          count={review.flags.length}
+          device={room.onDevice}
+        />
         <div className="libHeading">
           <div>
             <div className="libKicker">
               <Disc3 size={17} />
               Card library
             </div>
-            <h1>
-              {playlists
-                ? "Roon playlists"
-                : packs
-                  ? "Your packs"
-                  : years
-                    ? "Card years"
-                    : "Match cards"}
-            </h1>
-            <p>
-              {playlists
-                ? "Choose playlists from your connected Roon server. Sync imports songs and suggests years."
-                : packs
-                  ? "Select the packs you own. Save them now or start a sync."
-                  : years
-                    ? "Review release years independently of your Roon recordings."
-                    : "Check recordings, review close results and correct any card before you play."}
-            </p>
+            <h1>{pageDetails(section)[2]}</h1>
+            <p>{description}</p>
           </div>
           {!sources && (
             <label>
@@ -1162,68 +1191,57 @@ function LibraryContent({ room, back }: LibraryProps) {
             </label>
           )}
         </div>
-        {!room.onDevice && (
-          <div className="styleChoices libraryMode">
-            <button
-              aria-pressed={packs}
-              onClick={() => {
-                setPacks(true);
-                setPlaylists(false);
-                window.history.replaceState(
-                  null,
-                  "",
-                  "/?admin=1&panel=matches&packs=1",
-                );
-              }}
-            >
-              Packs
-            </button>
-            <button
-              aria-pressed={playlists}
-              onClick={() => {
-                setPacks(false);
-                setPlaylists(true);
-                visitLists(true);
-                window.history.replaceState(
-                  null,
-                  "",
-                  "/?admin=1&panel=matches&playlists=1",
-                );
-              }}
-            >
-              Playlists
-            </button>
-            <button
-              aria-pressed={!sources && !years}
-              onClick={() => {
-                setPacks(false);
-                setPlaylists(false);
-                setYears(false);
-                window.history.replaceState(
-                  null,
-                  "",
-                  "/?admin=1&panel=matches",
-                );
-              }}
-            >
-              Recordings
-            </button>
-            <button
-              aria-pressed={!sources && years}
-              onClick={() => {
-                setPacks(false);
-                setPlaylists(false);
-                setYears(true);
-                window.history.replaceState(
-                  null,
-                  "",
-                  "/?admin=1&panel=matches&years=1",
-                );
-              }}
-            >
-              Card years
-            </button>
+        {visitedSelection && (
+          <div hidden={!selection}>
+            <GameSelection
+              active={selection}
+              refresh={room.mappingVersion}
+              empty={
+                <div className="packEmpty">
+                  <p>Enable a pack or sync a playlist to get started.</p>
+                  {!room.onDevice && (
+                    <button className="soft" onClick={() => go("packs")}>
+                      Choose packs
+                    </button>
+                  )}
+                </div>
+              }
+            />
           </div>
+        )}
+        {section === "flags" && (
+          <>
+            <ErrorNote text={error} />
+            <FlagInbox
+              review={review}
+              rows={snapshot?.rows ?? []}
+              open={(key, year) => {
+                const row = snapshot?.rows.find((x) => x.key === key);
+                if (!row) return;
+                if (year) {
+                  reviewYears(row.lists?.[0] ?? row.deck);
+                  focusYear(cardName(row));
+                } else {
+                  go("recordings");
+                  setDeck("");
+                  setFilter("all");
+                  setQuery("");
+                  setCard(row);
+                }
+              }}
+            />
+          </>
+        )}
+        {albums && (
+          <>
+            <ErrorNote text={error} />
+            <AlbumsPanel
+              job={job}
+              rows={snapshot?.rows ?? []}
+              reload={() => reload((n) => n + 1)}
+              review={reviewYears}
+            />
+          </>
         )}
         {((!years && !sources) || room.audition) && <AuditionBar />}
         {(packs || visitedPacks) && (
@@ -1243,28 +1261,19 @@ function LibraryContent({ room, back }: LibraryProps) {
           <div hidden={!playlists}>
             <ErrorNote text={error} />
             <PlaylistPanel
+              active={playlists}
               rows={snapshot?.rows || []}
               job={job}
               reload={() => {
                 since.current = undefined;
                 reload((n) => n + 1);
               }}
-              review={(id) => {
-                setDeck(id);
-                setYears(true);
-                setPlaylists(false);
-                setPacks(false);
-                setPage(0);
-                window.history.replaceState(
-                  null,
-                  "",
-                  "/?admin=1&panel=matches&years=1",
-                );
-              }}
+              review={reviewYears}
             />
           </div>
         )}
         {!playlists &&
+          !albums &&
           job?.scope === "playlists" &&
           (job.running || job.paused) && (
             <PlaylistProgress
@@ -1281,7 +1290,7 @@ function LibraryContent({ room, back }: LibraryProps) {
             {room.onDevice ? (
               <p>Choose packs in the home room.</p>
             ) : (
-              <button className="primary" onClick={() => setPacks(true)}>
+              <button className="primary" onClick={() => go("packs")}>
                 Choose packs
               </button>
             )}
@@ -1291,6 +1300,7 @@ function LibraryContent({ room, back }: LibraryProps) {
             <ErrorNote text={error} />
             {snapshot ? (
               <YearPanel
+                initialQuery={initialQuery}
                 rows={rows}
                 key={deck}
                 deck={deck}

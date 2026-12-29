@@ -98,7 +98,9 @@ async function setup(t, initial) {
     return { ws, messages, packets };
   };
   const listen = async () => {
-    const ticket = (await post("listen")).body.ticket;
+    const response = await post("listen");
+    assert.equal(response.code, 200, response.body.error);
+    const { ticket } = response.body;
     const c = await launch(ticket);
     await wait(() => c.messages.some((m) => m.ready));
     const { ready, invite } = c.messages.find((m) => m.ready);
@@ -518,7 +520,9 @@ test("Device game defaults survive reconnect and never replace the home game", a
   });
   assert(!f.data.room.game);
   c.ws.close();
-  await wait(() => !f.device.live);
+  // Closing the listener and removing the simulated Roon output are
+  // separate events. The receiver is intentionally reserved until both.
+  await wait(() => !f.device.live && !f.player.zones.has(f.virtual.zone_id));
   const next = await f.listen();
   const snapshot = (await f.post(next.path + "join")).body;
   assert.deepEqual(snapshot.game, game);

@@ -24,6 +24,7 @@ export function TableTools({
     x = b.tools!,
     r = room.game!.rules,
     s = b.session;
+  const [flagged, showFlag] = useState<string>();
   const [note, setNote] = useState(""),
     [code, setCode] = useState(""),
     [label, pick] = useState("Vinyl"),
@@ -289,6 +290,44 @@ export function TableTools({
               </button>
             </details>
           )}
+          {((b.released && b.answer) ||
+            (!r?.guard && (r?.style ?? "classic") === "classic" && b.tapped)) &&
+            r?.style !== "selectors" &&
+            x.holds && (
+              <details>
+                <summary>Flag a song or year</summary>
+                <p>
+                  Save a private note in Game flags. Keep the score and current
+                  card.
+                </p>
+                <input
+                  aria-label="Game flag note"
+                  maxLength={140}
+                  value={note}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder="What needs checking?"
+                />
+                <div className="playRow">
+                  {["song", "year"].map((kind) => (
+                    <button
+                      className="soft"
+                      key={kind}
+                      onClick={async () => {
+                        if (await tool("flag", { kind, note })) {
+                          showFlag(room.round);
+                          setNote("");
+                        }
+                      }}
+                    >
+                      Flag {kind}
+                    </button>
+                  ))}
+                </div>
+                {flagged && flagged === room.round && (
+                  <small role="status">Saved to Game flags.</small>
+                )}
+              </details>
+            )}
           {x.canSetAside && (
             <details>
               <summary>Set aside this recording</summary>

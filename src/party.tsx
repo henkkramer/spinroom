@@ -80,6 +80,12 @@ export function PartyInfo({ room }: { room: Room }) {
           )}
         </>
       )}
+      {p === "stackVote" && (
+        <b>
+          Other teams voting · {s.locked} / {s.total}
+        </b>
+      )}
+      {p === "stackTie" && <b>Tied vote · Host decides</b>}
       {m === "selectors" && (
         <span>
           {p === "nominate"
@@ -94,7 +100,7 @@ export function PartyInfo({ room }: { room: Room }) {
       )}
       {["close", "bluff", "sale"].includes(m) && (
         <span>
-          {s.done} / {s.goal} settled
+          {Math.min(s.done, s.goal ?? s.done)} / {s.goal} settled
         </span>
       )}
       {m === "sale" && (
@@ -143,6 +149,8 @@ export const phaseName = (s: Session) =>
       judge: "DJ is checking",
       bank: "Bank or risk it?",
       credits: "Artist and title",
+      stackVote: "Check artist and title",
+      stackTie: "Host breaks the tie",
       sealed: "Ballot sealed",
       split: "Vote split",
       finale: "The selectors",
@@ -178,7 +186,7 @@ export function Results({ s, year }: { s: Session; year?: number }) {
             <div key={i} className={x.year ? "rangeLine" : ""}>
               <strong>
                 {x.team}
-                {x.double ? " ×2" : ""}
+                {x.double ? " ×" + (s.multiplier ?? 2) : ""}
               </strong>
               {x.year != null ? (
                 <>
@@ -197,7 +205,7 @@ export function Results({ s, year }: { s: Session; year?: number }) {
                   </div>
                   {x.points != null && (
                     <b>
-                      {s.tie && s.done > 8
+                      {s.tie && s.done > (s.goal ?? 8)
                         ? x.distance + " off"
                         : "+" + x.points}
                     </b>
@@ -253,6 +261,7 @@ function YearWheel({
   const [year, setYear] = useState(1995),
     [margin, setMargin] = useState(s.tie ? 0 : 5),
     [double, mark] = useState(false);
+  const left = s.balances?.find((x) => x.team === team)?.left ?? 0;
   const max = new Date().getFullYear() + 1;
   return (
     <>
@@ -303,14 +312,14 @@ function YearWheel({
               </button>
             ))}
           </div>
-          {s.available?.includes(team) && (
+          {left > 0 && (
             <label className="doubleBet">
               <input
                 type="checkbox"
                 checked={double}
                 onChange={(e) => mark(e.target.checked)}
               />{" "}
-              Double points · once per game
+              ×{s.multiplier} points · {left} left
             </label>
           )}
         </>
@@ -380,6 +389,8 @@ function Entry({
       }
     });
   };
+  if (p === "stackVote")
+    return <Verdict team={team} op="judgeStack" move={move} />;
   if (m === "close") return <YearWheel move={move} team={team} s={s} />;
   if (p === "bid")
     return (
@@ -508,7 +519,7 @@ export function PartyPlayer({
       : s.choices;
   const team = who.includes(choice) ? choice : who[0];
   const input =
-    ["bid", "answer", "vote", "invent", "nominate"].includes(p) ||
+    ["bid", "answer", "vote", "invent", "nominate", "stackVote"].includes(p) ||
     (p === "listen" && ["close", "selectors"].includes(m));
   const final = s.creditStep;
   const hint = phaseName(s);
@@ -551,7 +562,11 @@ export function PartyPlayer({
           ) : team ? (
             <>
               <label className="entryTeam">
-                {r.shared ? "Enter slip for " : "Playing as "}
+                {r.shared
+                  ? p === "stackVote"
+                    ? "Vote for "
+                    : "Enter slip for "
+                  : "Playing as "}
                 {who.length === 1 ? (
                   <strong>{team}</strong>
                 ) : (
@@ -641,6 +656,9 @@ export function PartyPlayer({
               </button>
             )}
           </>
+        )}
+        {p === "stackTie" && room.host && !b.watching && (
+          <Verdict key="decide" op="judgeStack" move={move} />
         )}
         {m === "stack" && s.control && (
           <>

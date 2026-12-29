@@ -50,10 +50,35 @@ export function extendedRules(game, rules) {
         ...base,
         clockMode: choice(rules.clockMode, ["fixed", "earn"]),
         minutes: choice(rules.minutes, [1, 3, 5]),
-        bonus: choice(rules.bonus, [3, 1, 5]),
+        bonus: choice(rules.bonus, [5, 3, 8]),
+        clockLevels: 2,
         credits: choice(rules.credits, ["both", "title", "artist"]),
         clockTeam: plain(rules.clockTeam, 48),
         rotateWord,
+      };
+    }
+    if (style === "close") {
+      const rounds = rules.rounds ?? 8,
+        multiplier = rules.multiplier ?? 2,
+        uses = rules.uses ?? 1;
+      check(
+        Number.isSafeInteger(rounds) &&
+          rounds >= 1 &&
+          Number.isSafeInteger(multiplier) &&
+          multiplier >= 2 &&
+          Number.isSafeInteger(4 * multiplier * rounds),
+        "Choose whole rounds and a multiplier of at least two.",
+      );
+      check(
+        Number.isInteger(uses) && uses >= 0 && uses <= rounds,
+        "Choose zero to one multiplier per round for each team.",
+      );
+      return {
+        ...base,
+        rounds,
+        multiplier,
+        uses,
+        suddenDeath: choice(rules.suddenDeath, [true, false]),
       };
     }
     if (style === "stack") {
@@ -64,7 +89,13 @@ export function extendedRules(game, rules) {
           Number.isSafeInteger(rounds * count),
         "Choose a whole number of rounds, at least one.",
       );
-      return { ...base, rounds, finalCredits: flag(rules.finalCredits) };
+      const finalCredits = flag(rules.finalCredits);
+      return {
+        ...base,
+        rounds,
+        finalCredits,
+        stackVote: finalCredits && flag(rules.stackVote),
+      };
     }
     if (style === "sale") return { ...base, seller: flag(rules.seller) };
     if (style === "bluff") return { ...base, readAloud: flag(rules.readAloud) };

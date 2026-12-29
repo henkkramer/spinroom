@@ -330,6 +330,7 @@ try {
   }
   await button(host, "Host settings").click();
   await host.getByRole("link", { name: "Card library" }).click();
+  await button(host, "Recordings").click();
   await button(host, "Review DEMO 90003").click();
   await button(host, "Remove manual match").click();
   await button(host, "Remove link").click();

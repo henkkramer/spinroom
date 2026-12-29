@@ -235,13 +235,18 @@ Open **Host settings → Roon playlists** or `/?admin=1&panel=matches&playlists=
 1. Tick the playlists you want. **Show tracks** previews up to five entries without playing them. **Refresh list** reloads names from Roon.
 2. Choose **Packs**, **Playlists** or **Both** for **Random card** and **Deal random starters**. The default is **Packs**. A QR scan always uses the scanned card. The same saved selection applies to **Play on this device**.
 3. Choose **Save & sync**. Spinroom reads enabled lists in pages while Roon is idle. It keeps each completed list in private storage and suggests years. You can close the page during a sync. Pause and resume from Playlists. To switch between already synced lists, tick or untick them and choose **Save**. Disabled lists keep their recordings and years.
-4. Open **Review years** on a list to check suggested dates, approve them or type replacements. A saved host year always wins. Classic and Buzzer can draw songs without a date. Timeline needs a year for every song, including starters. For a different recording or performer credit, choose the list in **Recordings**.
+4. If dates are still missing, choose **Find by album** on an enabled playlist. Spinroom checks just that list and keeps all previously dated songs. The progress panel counts albums checked and songs dated.
+5. Open **Review years** on a list to check suggested dates, approve them or type replacements. A saved host year always wins. Classic and Buzzer can draw songs without a date. Timeline needs a year for every song, including starters. For a different recording or performer credit, choose the list in **Recordings**.
 
 The progress panel shows the playlist being read, entries checked, cards saved and how many have a year. A complete list replaces the previous copy in one step. Playing music on **any Roon zone** puts the job on hold. The panel names the zone and resumes automatically after playback stops. The online pass shows how many missing dates were checked, how many were found and when a busy provider will be retried. You can change the draw source during that pass. Choose **Find missing years** to work on songs already imported without reading the playlists again.
 
 Spinroom checks saved card dates and Roon metadata first. With online lookups enabled, the **MusicBrainz** checkbox sends a missing song’s title and artist to [MusicBrainz recording search](https://musicbrainz.org/doc/MusicBrainz_API/Search/RecordingSearch). Playlist names, audio, account details and Roon identifiers stay private. Uncheck it before syncing for local-only dates, or disable all online metadata lookups with `ONLINE_LOOKUP=false`. Spinroom alternates between playlists and waits at least 1.3 seconds between MusicBrainz requests. If the service is busy, Spinroom backs off, honours the server’s retry time and revisits failed songs up to twice. Saved results are preserved. An interrupted online year pass resumes for the same saved selection after a restart. A manual pause cancels automatic resumption. Check dates for reissues and live recordings.
 
 For a second opinion on missing dates, select **Also search Apple’s iTunes catalogue** before starting **Find missing years**. This optional [iTunes search](https://performance-partners.apple.com/search-api) runs only when MusicBrainz is busy or has no usable match. Spinroom sends a song title and, for simple credits, its artist. It checks full performer names locally, waits at least 3.4 seconds between Apple requests and keeps only suggested dates and their source. Set `ITUNES_COUNTRY` to a two-letter storefront code (default `NL`). A search can return a reissue, so check the suggested year in the library. You can resume pending work with the same providers after a restart.
+
+**Find by album** works with previously synced playlists. It reads the Roon Albums list in pages and checks the artwork key and performer locally. If needed, set `ROON_MENU_ALBUMS` to the translated menu label. Albums outside your Roon library may lack usable details. Spinroom skips ambiguous artwork and common compilation, live and reissue labels.
+
+The album pass checks Roon album dates and consistent years from at least two other songs on the same album. You can also add a private `playlist-album-catalogue.json` in the state directory containing entries such as `[{"album":"Volume 4","artist":"Example Band","year":1994}]`. For a streaming album missing from the Roon library, an optional `artwork` field can hold its exact Roon image key. The performer must still match. Ambiguous covers are skipped. Back up the catalogue alongside your playlist data. With online lookup enabled, Spinroom sends only the album title and artist to [MusicBrainz release group search](https://musicbrainz.org/doc/MusicBrainz_API/Search#Release_Group) and optionally iTunes. One result can fill several gaps. These dates appear under **Needs review** with the album name and source. A single may predate the album. Check the year before approving it.
 
 For extra local coverage you can supply a private `playlist-catalogue.json` and an optional `playlist-catalogue-extra.json` in the state directory. Use a JSON array of records like `[{"title":"Example Song","artist":"Example Band","year":1994,"source":"My chart"}]`. Use a catalogue you have permission to use. The next sync or **Match years** checks full artist names inside Roon credits, tolerates remaster labels and checks for conflicting dates. Suggestions are marked for review. Host-approved years are preserved.
 
@@ -252,13 +257,28 @@ Sync after editing or reordering a list in Roon. Spinroom checks the expected ti
 Tap the lock and open **Host settings → Card library → Packs** or visit `/?admin=1&panel=matches&packs=1` on your own server. A new installation starts with no packs enabled. Upgrades keep the existing selection.
 
 1. With online lookups enabled, Spinroom reads the [publisher’s pack index](https://hitster.jumboplay.com/hitster-assets/gameset_database.json). Search by market, name or code. Tick each pack you own. Unsaved selections and filters survive switching between the three library tabs. Save before reloading or leaving the page. **Refresh list** picks up new editions. The last successful list remains available offline.
-2. **Save packs** changes the active library and random draw pool without searching Roon. Unticking a pack keeps its recordings, manual matches and years in your private storage. Re-enable it to use them again. A direct scan still works independently of the draw pool.
+2. **Save packs** changes the active library and random draw pool without searching Roon. Unticking a pack keeps its recordings, manual matches and years in your private storage. Re-enable it to use them again. With library defaults, a direct scan still works independently of the draw pool.
 3. Expand **Sync to Roon**, choose one enabled pack or all of them and tap **Sync to Roon** (or **Save & sync to Roon**). Spinroom looks up unresolved recordings and missing years. It never adds albums to Roon or starts playback. Pair Roon and choose a zone first. The job waits while music is playing, a private receiver is active or playlist requests are open. You can pause and resume it.
 4. Use **Recordings** to approve alternatives and **Card years** to correct dates. A recording’s release date can belong to a reissue. These dates are marked for review. Saved manual links and confirmed years take priority. Some cards have missing or unavailable metadata.
 
 The catalogue and current selection are stored in `pack-directory.json` and `enabled-packs.json`. To supply custom initial ranges, set `CARD_DECKS` before first launch as shown in `.env.example`. Each edition has a display ID, a name, its QR region and edition identifier, a count and optionally a first number (`start`, default 1).
 
 ### Card library
+
+The Home library follows a six-page structure. Keep this order and the existing bookmarked links when extending the admin interface. The first page controls a room’s playable set. The other five manage the underlying inventory. **Game flags** is an inbox shared across the pages.
+
+| Page | What the host does |
+|---|---|
+| 1 · Game selection | Pick enabled packs and synced playlists, filter or select several, then save for this room. Use **Follow library defaults** to return to the source mode on Playlists. |
+| 2 · Playlists | Import or refresh Roon lists and track sync progress. Choose the default draw source for rooms following library defaults. |
+| 3 · Packs | Refresh the Hitster catalogue, enable owned packs and update their cards. |
+| 4 · Recordings | Match to Roon, audition suggestions and approve or replace a recording. |
+| 5 · Albums | Find missing playlist dates from albums. Online providers are optional. |
+| 6 · Card years | Compare suggestions and approve or correct dates. |
+
+A saved game selection limits random draws, starters and scans. It leaves the music inventory intact. The Home selection survives restarts. A private listening room has its own temporary selection. When the library defaults apply, scans remain independent of the draw source. Finish a live card or clock run before changing its selection. Newly enabled sources join the default pool according to the source mode. Add them explicitly to custom selections.
+
+After a reveal, open **Table tools → Flag a song or year** to save a private note without changing the score. Disputed or corrected dates, uncertain piles and set-aside recordings also appear in **Game flags**. A flag does not change library metadata. Review the song or date, then resolve the flag. **Return to play** releases a set-aside recording. Back up `game-flags.json` and `held-recordings.json` with the room settings.
 
 Open **Host settings → Card library → Recordings** or bookmark `/?admin=1&panel=matches`. The library is host-only. Each card is identified by its edition and printed number.
 

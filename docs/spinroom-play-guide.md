@@ -16,10 +16,10 @@ Open **Spinroom → Table tools** for recovery and special actions. The TV can b
 
 ### Beat the Clock
 
-**Try first** — Choose Earn time, Easy and Both. Tap **Buzz!** when you recognise the song. The music and shared clock pause. Say the artist and title within ten seconds, flip the record and check the credits. A correct answer earns one point and five seconds on Easy. The total can exceed a minute.
+**Try first** — Choose Earn time, Easy and Both. Tap **Buzz!** when you recognise the song. The music and shared clock pause. Say the artist and title within ten seconds, flip the record and check the credits. A correct answer earns one point and eight seconds on Easy. The total can exceed a minute.
 
 - At zero on the answer clock, Spinroom asks **Answer provided on time?** Yes reveals the credits for checking. No ends that card with zero points and no bonus. Start the next song with the listening time you had left when you buzzed.
-- Fixed time lasts 1, 3 or 5 minutes. Earn time starts with 60 seconds. Hard adds 1 second per hit, Medium adds 3 and Easy adds 5.
+- Fixed time lasts 1, 3 or 5 minutes. Earn time starts with 60 seconds. Hard adds 3 seconds per hit, Medium adds 5 and Easy adds 8. The game keeps the difficulty you selected before this update. Earlier runs retain their actual bonus seconds.
 - Choose Title, Artist or Both. With a single credit, check the large text. The smaller line is for reference. With Both you need both credits. A miss adds nothing.
 - Loading, buffering and checking are free. Use one collective pass per run. It keeps the time already spent off the clock.
 - **Pass the final word** rotates the caller after each card in the order listed in People. Everyone can help, but only the caller buzzes, gives the final answer and flips. Pass a shared phone to that person. Everyone plays for the same score.
@@ -28,9 +28,9 @@ Open **Spinroom → Table tools** for recovery and special actions. The TV can b
 
 ### Close Call
 
-Each team seals a year and margin. Move the slider by five years or fine-tune by one. A hit including either endpoint pays 1 point within five years, 2 within two or 4 for the exact year. You may double one guess per game. A miss uses the double. A void returns it.
+Each team seals a year and margin. Move the slider by five years or fine-tune by one. A hit including either endpoint pays 1 point within five years, 2 within two or 4 for the exact year. In Rules choose **Rounds**, **Multiplier ×** and **Uses per team**. The defaults are eight rounds and one double per team. Choose zero uses for no boosts. A miss uses the multiplier. A void returns it. A rescore applies the same wager once.
 
-The ranges appear together before the year. On paper, collect all slips before entering them on the host phone. If the printed year disagrees with the saved date, use **Dispute year → Rescore** before drawing again. Every interval is recalculated. Void the song if the year cannot be resolved. After eight songs, tied leaders guess a fresh year with no margin. Closest wins, then share first.
+The ranges appear together before the year. On paper, collect all slips before entering them on the host phone. If the printed year disagrees with the saved date, use **Dispute year → Rescore** before drawing again. Every interval is recalculated. Void the song if the year cannot be resolved. After the chosen rounds, tied leaders share first place if **Sudden death** is off. With it on, only the leaders guess a fresh year without margins or boosts. The smallest absolute difference wins, even if nobody is exact. If several guesses are equally close, only those teams play the next song. Repeat until one team wins.
 
 ### Title Bluff
 
@@ -50,7 +50,7 @@ A changed recording or a detected overrun voids the auction. The app measures co
 
 Name the decade. A hit adds 1 point to the stack. Choose **Bank** to keep it and end the turn, or **Risk it** to continue. Each hit adds one more point than the last, bringing the stack to 1, 3, 6, 10, 15, 21 and so on. Keep going as long as you like. A miss loses the entire unbanked stack. Previously banked points are safe.
 
-**Change every third card** asks for the artist and title on cards 3, 6, 9 and so on in each stack. The host can correct a disputed year before the team banks or continues.
+**Change every third card** asks for the artist and title on cards 3, 6, 9 and so on in each stack. With **Other teams vote** enabled, each rival team marks Correct or Incorrect once. On one phone the host enters each team’s vote. On separate phones the first vote from the team counts. The host breaks an even split. Decades always score automatically. The host can correct a disputed year before the team banks or continues.
 
 Set the number of rounds in Rules. The default is three. Each team gets one turn per round, however many songs it risks. The highest banked total wins. Tied leaders play one extra stack each and share the win if still tied. The recap includes the biggest loss and the best successful gamble.
 

@@ -1,3 +1,4 @@
+import { accepts, poolFor, selectedTrack } from "./selection.mjs";
 import { special, dated } from "./modes.mjs";
 import { PartyGame } from "./party-games.mjs";
 import { Extras } from "./extras.mjs";
@@ -392,18 +393,24 @@ export class Table {
     const { library } = this.room;
     const timeline = dated(this.rules.style);
     const filter = completeOnly ? "complete" : timeline ? "dated" : "songs";
+    const selection = this.room.settings.gameSources;
     if (library.readyCache?.version !== library.version)
-      library.readyCache = { version: library.version };
-    return (library.readyCache[filter] ??= this.pool(
+      library.readyCache = { version: library.version, rooms: new WeakMap() };
+    const byRoom = library.readyCache.rooms;
+    if (!byRoom.has(this.room) || byRoom.get(this.room).selection !== selection)
+      byRoom.set(this.room, { selection });
+    return (byRoom.get(this.room)[filter] ??= this.pool(
       timeline,
       completeOnly,
     ).length);
   }
-  readyTrack(key, item) {
+  readyTrack(key, item, pool) {
     const { room } = this;
     return (
       room.cards.overrides[key] ??
-      item?.track ??
+      (pool || (item?.alternates && room.settings.gameSources)
+        ? selectedTrack(item, pool ?? poolFor(room))
+        : item?.track) ??
       room.cards.matches[key]?.match ??
       (room.demo &&
       !room.cards.matches[key] &&
@@ -414,11 +421,12 @@ export class Table {
   }
   // Use the top review suggestion for this game only. Never save it as an
   // approval or fall back to a live search for a missing recording.
-  completeTrack(key, item = this.room.library.items.get(key)) {
+  completeTrack(key, item = this.room.library.items.get(key), pool) {
     const { cards, library } = this.room;
     const entry = cards.matches[key];
     const track =
-      this.readyTrack(key, item) ?? (!entry?.error && entry?.options?.[0]);
+      this.readyTrack(key, item, pool) ??
+      (!entry?.error && entry?.options?.[0]);
     if (!hasTrackDetails(track) || !library.hasYear(key)) return;
     const source = cards.source(key);
     if (source && !hasTrackDetails(source)) return;
@@ -432,20 +440,20 @@ export class Table {
     const { room } = this;
     const eligible = [],
       seen = new Set();
-    const mode = room.library.playlists.saved.mode;
+    const pool = poolFor(room);
     for (const [key, item] of room.library.items) {
       if (this.tools?.held(key)) continue;
-      if (item.track ? mode === "packs" : mode === "playlists") continue;
+      if (!accepts(pool, item)) continue;
       const track = completeOnly
-        ? this.completeTrack(key, item)
-        : this.readyTrack(key, item);
+        ? this.completeTrack(key, item, pool)
+        : this.readyTrack(key, item, pool);
       if (!track) continue;
       if (
         !completeOnly &&
         (!hasTrackDetails(track) || (timeline && !room.library.hasYear(key)))
       )
         continue;
-      if (mode !== "packs") {
+      if (pool.lists.length) {
         const id = identity(track);
         if (id && seen.has(id)) continue;
         if (id) seen.add(id);
@@ -900,6 +908,8 @@ export class Table {
       "Choose a different year for the last placement.",
       409,
     );
+    if (date !== this.room.sources.date(card.key)?.year)
+      this.tools.flag("year", card.key, "Timeline year corrected", date);
     const wasWinner = !!this.winner;
     const needsPass = turn.awaitingPass || wasWinner || !turn.result;
     if (turn.awarded) {
@@ -945,6 +955,13 @@ export class Table {
   }
   async scorePlacement(date) {
     const result = this.placementResult(date);
+    if (date !== this.room.sources.date(this.room.card.key)?.year)
+      this.tools.flag(
+        "year",
+        this.room.card.key,
+        "Timeline year supplied at the table",
+        date,
+      );
     if (!result) {
       // The song is revealed. Keep the deal locked until the host taps a
       // valid rival, even if a different phone submitted the placement.

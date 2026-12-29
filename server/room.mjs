@@ -1,3 +1,4 @@
+import { accepts, gameSources, poolFor } from "./selection.mjs";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { check, plain, Problem } from "./util.mjs";
@@ -62,6 +63,17 @@ export class Room extends EventEmitter {
       id: demo ? "lounge" : "",
       mode: "party",
     });
+    // Preserve the saved difficulty. Historical runs keep the seconds they actually used.
+    for (const saved of [
+      this.settings.game,
+      this.settings.gameDefaults?.clock,
+    ]) {
+      const r = saved?.rules;
+      if (r?.style === "clock" && !r.clockLevels) {
+        r.bonus = { 1: 3, 3: 5, 5: 8 }[r.bonus] ?? 5;
+        r.clockLevels = 2;
+      }
+    }
     // Keep the existing persisted choice as the room default on upgrade.
     // A temporary choice lives only in this running room.
     this.profile = this.settings.profile || "";
@@ -85,6 +97,9 @@ export class Room extends EventEmitter {
       this.clock?.sync();
       this.changed();
     });
+  }
+  get sources() {
+    return this.library;
   }
   get game() {
     return settingsFor(this.settings);
@@ -323,6 +338,12 @@ export class Room extends EventEmitter {
         403,
       );
     const code = this.cards.parse(body.code);
+    if (this.settings.gameSources)
+      check(
+        accepts(poolFor(this), this.sources.items.get(code.key)),
+        "That card is outside the game selection.",
+        409,
+      );
     if (!user.host) {
       check(code.card, "Scan the printed QR on a Hitster card.", 403);
       check(
@@ -650,6 +671,16 @@ export class Room extends EventEmitter {
       ].includes(action)
     )
       hostRequired(user);
+    if (action === "game-sources" || action === "game-sources-save")
+      return gameSources(this, user, action === "game-sources" ? null : body);
+    if (action === "review-flags" || action === "resolve-flag") {
+      check(
+        !this.home && !this.delegated,
+        "Use the Home library for game flags.",
+        403,
+      );
+      return this.table.tools.review(action === "resolve-flag" ? body : null);
+    }
     if (action === "clock-scores") {
       // Playlist names and past rosters belong only on the private host connection.
       check(!this.delegated, "Use the private host connection.", 403);

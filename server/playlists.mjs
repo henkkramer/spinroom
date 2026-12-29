@@ -1,6 +1,11 @@
 import { check, Problem } from "./util.mjs";
 import { songKey, trackLimit } from "./playlist-browse.mjs";
 import { localYears, musicBrainzYear, appleYear } from "./playlist-years.mjs";
+import {
+  PlaylistAlbums,
+  musicBrainzAlbum,
+  appleAlbum,
+} from "./playlist-albums.mjs";
 
 export const listDeck = (id) => "Roon/" + id;
 const cacheLimit = 20000;
@@ -12,6 +17,7 @@ export class Playlists {
     mb: {
       name: "MusicBrainz",
       lookup: musicBrainzYear,
+      album: musicBrainzAlbum,
       spacing: 1300,
       next: 0,
       failures: 0,
@@ -19,6 +25,7 @@ export class Playlists {
     apple: {
       name: "iTunes",
       lookup: appleYear,
+      album: appleAlbum,
       spacing: 3400,
       next: 0,
       failures: 0,
@@ -54,7 +61,12 @@ export class Playlists {
             lists: [],
           });
         }
-        this.items.get(key).lists.push(listDeck(list.id));
+        const item = this.items.get(key);
+        if (!item.lists.includes(listDeck(list.id))) {
+          if (item.lists.length)
+            (item.alternates ??= []).push({ ...row, playlist: list.id });
+          item.lists.push(listDeck(list.id));
+        }
       }
     }
     this.library.cards.playlistTracks = tracks;
@@ -180,7 +192,7 @@ export class Playlists {
       lists: [...lists.values()],
     });
     if (!sourceOnly) this.library.job = null;
-    else if (job.running) this.rememberYears(true);
+    else if (job.running && job.online) this.rememberYears(true);
     return this.state();
   }
   commit(next) {
@@ -193,12 +205,17 @@ export class Playlists {
   // Never send Roon keys, track names or unfinished rows to playing phones.
   progress(j) {
     const now = Date.now();
-    const list =
-      j.phase === "tracks"
+    const list = j.albumList
+      ? this.saved.lists.find((l) => l.id === j.albumList)
+      : j.phase === "tracks"
         ? this.saved.lists.find((l) => l.id === j.keys[j.done])
         : null;
     return {
       phase: j.phase,
+      albumList: j.albumList,
+      albumMissing: j.albumMissing,
+      albumRows: j.albumRows,
+      albumTotal: j.albumTotal,
       failed: j.failed,
       problem: j.problem,
       online: j.online,
@@ -230,6 +247,9 @@ export class Playlists {
             version: this.saved.version,
             online: true,
             ...(this.library.job?.apple ? { apple: true } : {}),
+            ...(this.library.job?.albumList
+              ? { albumList: this.library.job.albumList }
+              : {}),
           }
         : null,
     );
@@ -245,19 +265,25 @@ export class Playlists {
       this.library.job
     )
       return;
-    if (!this.library.cards.online) return this.rememberYears(false);
+    if (
+      !this.library.cards.online ||
+      (pending.albumList !== undefined &&
+        !this.saved.enabled.includes(pending.albumList))
+    )
+      return this.rememberYears(false);
     this.sync(
       {
         version: pending.version,
         online: true,
         apple: pending.apple === true,
+        albumList: pending.albumList,
         yearsOnly: true,
       },
       true,
     );
   }
   sync(
-    { version, online = false, yearsOnly = false, apple = false },
+    { version, online = false, yearsOnly = false, apple = false, albumList },
     recovering = false,
   ) {
     const lib = this.library;
@@ -270,6 +296,14 @@ export class Playlists {
     check(this.saved.enabled.length, "Enable at least one Roon playlist.");
     check(typeof yearsOnly === "boolean", "Choose songs or years.");
     if (yearsOnly) check(this.items.size, "Sync a playlist first.");
+    if (albumList !== undefined)
+      check(
+        yearsOnly &&
+          typeof albumList === "string" &&
+          !!albumList &&
+          this.active.some((l) => l.id === albumList && l.tracks.length),
+        "Choose an enabled, synced playlist for album dates.",
+      );
     if (!recovering) this.room.ready();
     const network = online === true && lib.cards.online;
     const fallback = network && apple === true;
@@ -277,7 +311,8 @@ export class Playlists {
     const resume =
       prev?.scope === "playlists" &&
       prev.paused &&
-      (!yearsOnly || prev.phase === "years") &&
+      prev.albumList === albumList &&
+      (!yearsOnly || prev.phase === "years" || prev.phase === "albums") &&
       prev.online === network &&
       prev.apple === fallback &&
       prev.profile === this.room.profile;
@@ -293,7 +328,8 @@ export class Playlists {
       : {
           scope: "playlists",
           deck: "",
-          phase: "tracks",
+          phase: albumList ? "albums" : "tracks",
+          albumList,
           keys: [...this.saved.enabled],
           done: yearsOnly ? this.saved.enabled.length : 0,
           running: true,
@@ -310,7 +346,16 @@ export class Playlists {
           appleMisses: new Set(),
           waiting: "",
         };
-    if (lib.job.phase === "years") this.rememberYears(true);
+    if (albumList && lib.job.phase === "albums") {
+      const tracks = this.active.find((l) => l.id === albumList).tracks;
+      const entries = new Map(tracks.map((track) => [songKey(track), track]));
+      lib.job.albums = new PlaylistAlbums(entries);
+      lib.job.albumRows = 0;
+      lib.job.keys = [...entries.keys()].filter((k) => !lib.date(k));
+      lib.job.albumMissing = lib.job.keys.length;
+      lib.job.done = 0;
+    }
+    if (lib.job.phase !== "tracks" && network) this.rememberYears(true);
     lib.job.progressAt = Date.now();
     lib.job.retryAt = undefined;
     lib.schedule(lib.job, 0);
@@ -323,10 +368,24 @@ export class Playlists {
       this.room.changed();
     }
   }
+  saveDates(j, keys, hint, apple = false) {
+    for (const key of keys) {
+      if (this.library.date(key)) continue;
+      this.hints[key] = hint;
+      this.library.touch(key);
+      j.dirty++;
+      j.found++;
+      if (apple) j.appleFound++;
+    }
+    if (j.dirty >= 10) this.flush(j);
+  }
   async lookup(j, key) {
     const lib = this.library;
     const later = (ms = 0) => lib.schedule(j, ms);
-    const track = this.items.get(key)?.track;
+    const group = j.groups?.get(key);
+    const track = group || this.items.get(key)?.track;
+    const keys = group ? [...group.keys] : [key];
+    const dated = () => keys.every((k) => lib.date(k));
     const finish = (retry = false) => {
       j.fallback = undefined;
       const tries = j.retries.get(key) || 0;
@@ -340,7 +399,7 @@ export class Playlists {
         j.progressAt = Date.now();
       }
     };
-    if (!track || lib.date(key)) {
+    if (!track || dated()) {
       finish();
       return later();
     }
@@ -379,7 +438,10 @@ export class Playlists {
     let hint,
       failed = false;
     try {
-      hint = await source.lookup(track, lib.cards.fetcher);
+      hint = await (group ? source.album : source.lookup)(
+        track,
+        lib.cards.fetcher,
+      );
     } catch (error) {
       failed = true;
       const backoff = [5000, 15000, 30000, 60000][
@@ -389,15 +451,10 @@ export class Playlists {
     }
     if (!failed) source.failures = 0;
     if (j !== lib.job || !j.running) return;
-    if (lib.date(key)) {
+    if (dated()) {
       finish();
     } else if (hint) {
-      this.hints[key] = hint;
-      lib.touch(key);
-      j.dirty++;
-      j.found++;
-      if (source === apple) j.appleFound++;
-      if (j.dirty >= 10) this.flush(j);
+      this.saveDates(j, keys, hint, source === apple);
       finish();
     } else if (source === mb && j.apple && !appleMiss) {
       j.fallback = { failed };
@@ -426,6 +483,57 @@ export class Playlists {
     }
     later();
   }
+  async readAlbums(j) {
+    const lib = this.library,
+      room = this.room;
+    const active = () => lib.job === j && j.running;
+    // Load one short page per turn through the same low-priority lane as
+    // playlist sync. A partial index cannot establish a unique album.
+    if (j.keys.length && j.albums.wanted.size && room.player.albumReader) {
+      const rev = room.revision;
+      try {
+        const page = await room.lane.run(async () => {
+          if (!j.reader || j.rev !== rev) {
+            j.reader = await room.player.albumReader(j.profile);
+            j.albums.covers.clear();
+            j.rev = rev;
+            j.albumRows = 0;
+          }
+          if (active()) return j.reader(j.albumRows);
+        });
+        if (!active()) return;
+        if (rev !== room.revision) {
+          j.reader = undefined;
+          return lib.schedule(j, 300);
+        }
+        j.albums.collect(page.albums);
+        j.albumRows = page.next;
+        j.albumTotal = page.total;
+        j.progressAt = Date.now();
+        if (!page.done) return lib.schedule(j, room.demo ? 10 : 300);
+      } catch (error) {
+        if (!active()) return;
+        j.albums.covers.clear();
+        j.problem =
+          "Roon’s Albums list could not be read. Only saved album details were used.";
+      }
+    }
+    j.reader = undefined;
+    j.groups = j.albums.groups(
+      (key) => lib.date(key),
+      room.store.read("playlist-album-catalogue", []),
+    );
+    j.keys = [];
+    for (const [id, group] of j.groups) {
+      if (group.local) this.saveDates(j, group.keys, group.local);
+      else if (j.online) j.keys.push(id);
+    }
+    this.flush(j);
+    j.phase = "years";
+    j.progressAt = Date.now();
+    j.done = 0;
+    lib.schedule(j, 0);
+  }
   async step(j) {
     const lib = this.library,
       room = this.room,
@@ -445,6 +553,7 @@ export class Playlists {
       later(4000);
       return;
     }
+    if (j.phase === "albums") return this.readAlbums(j);
     if (j.done === j.keys.length) {
       if (j.phase === "tracks") {
         const local = localYears(lib);
@@ -481,6 +590,13 @@ export class Playlists {
       }
       this.flush(j);
       if (j.online) this.rememberYears(false);
+      if (j.albumList) {
+        j.albumMissing = [...j.albums.tracks.keys()].filter(
+          (key) => !lib.date(key),
+        ).length;
+        j.albums = undefined;
+        j.groups = undefined;
+      }
       j.running = false;
       j.waiting = j.failed
         ? "Some playlists could not be refreshed. Their previous songs were kept."

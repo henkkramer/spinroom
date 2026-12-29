@@ -1,3 +1,4 @@
+import { usePages } from "./admin-pages";
 import { useEffect, useState } from "react";
 import { Check, Disc3, RefreshCw, Search, Pause, Save } from "lucide-react";
 import { api, message } from "./api";
@@ -121,6 +122,11 @@ export function PackPanel({ rows, job, reload }: Props) {
       (a, b) =>
         a.market.localeCompare(b.market) || a.name.localeCompare(b.name),
     );
+  const { visible: pageRows, pager } = usePages(
+    visible,
+    JSON.stringify([market, query, owned]),
+    24,
+  );
   const stats = new Map<string, { links: number; years: number }>();
   for (const row of rows) {
     const value = stats.get(row.deck) ?? { links: 0, years: 0 };
@@ -286,7 +292,7 @@ export function PackPanel({ rows, job, reload }: Props) {
           </p>
           {visible.length === 0 && <p>No packs match these filters.</p>}
           <div className="packGrid">
-            {visible.map((p) => {
+            {pageRows.map((p) => {
               const isOn = selected.includes(p.id),
                 saved = stats.get(p.id);
               return (
@@ -333,6 +339,7 @@ export function PackPanel({ rows, job, reload }: Props) {
               );
             })}
           </div>
+          {pager}
         </>
       )}
     </section>

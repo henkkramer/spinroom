@@ -3,6 +3,7 @@ import RoonApi from "node-roon-api";
 import Browse from "node-roon-api-browse";
 import Transport from "node-roon-api-transport";
 import {
+  albumReader,
   playlistDirectory,
   playlistReader,
   playlistTrack,
@@ -15,6 +16,7 @@ const menus = {
   profile: ["Profile", "Profiel", "Profiles", "Profielen"],
   library: ["Library", "Bibliotheek", "Mijn bibliotheek", "My Library"],
   playlists: ["Playlists", "Afspeellijsten", "Speellijsten"],
+  albums: ["Albums", "My Albums", "Mijn albums"],
   tracks: ["Tracks", "Nummers", "Songs", "Liedjes"],
   queue: [
     "Queue",
@@ -97,7 +99,13 @@ export class Session {
     }
     return page.items || [];
   }
-  async playlistRoot(profile) {
+  playlistRoot(profile) {
+    return this.libraryRoot("playlists", profile);
+  }
+  albumRoot(profile) {
+    return this.libraryRoot("albums", profile);
+  }
+  async libraryRoot(kind, profile) {
     if (profile) await this.selectProfile(profile);
     let rows = await this.list({ pop_all: true }, 100);
     const menu = (kind) =>
@@ -105,12 +113,14 @@ export class Session {
         rows.filter((i) => i.hint === "list" || !i.hint),
         kind,
       );
-    if (!menu("playlists") && menu("library"))
+    if (!menu(kind) && menu("library"))
       rows = await this.list({ item_key: menu("library").item_key }, 100);
-    const entry = menu("playlists");
+    const entry = menu(kind);
     check(
       entry,
-      "Roon’s Playlists menu is unavailable. Check your profile and menu language.",
+      "Roon’s " +
+        menus[kind][0] +
+        " menu is unavailable. Check your profile and menu language.",
       502,
     );
     return this.browse({ item_key: entry.item_key });
@@ -459,6 +469,12 @@ export class Roon extends EventEmitter {
   }
   playlistReader(id, profile, slot = "playlist-sync") {
     return playlistReader(this.playlistSession(slot, profile), id, profile);
+  }
+  albumReader(profile) {
+    return albumReader(
+      this.playlistSession("playlist-albums", profile),
+      profile,
+    );
   }
   playlistTrack(track, profile) {
     return playlistTrack(

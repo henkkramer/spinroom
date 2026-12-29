@@ -1,3 +1,4 @@
+import { poolFor } from "./selection.mjs";
 import { randomInt, randomUUID } from "node:crypto";
 import { check, plain } from "./util.mjs";
 import { year } from "./timeline.mjs";
@@ -56,6 +57,7 @@ export class PartyGame {
     this.hits = mapOf(this.names, 0);
     this.low = mapOf(this.names, Infinity);
     this.used = new Set();
+    this.spent = mapOf(this.names, 0);
     this.done = 0;
     this.index = 0;
     this.stack = [];
@@ -81,7 +83,12 @@ export class PartyGame {
   }
   // Preview the current selection in the lobby and freeze it on first play.
   selection() {
-    return clockSelection(this.room.library, this.rules, !!this.room.home);
+    return clockSelection(
+      this.room.sources,
+      this.rules,
+      !!this.room.home,
+      poolFor(this.room),
+    );
   }
   charts() {
     const pool = this.poolAtStart ?? this.selection();
@@ -157,7 +164,7 @@ export class PartyGame {
   }
   get goal() {
     return {
-      close: 8,
+      close: this.rules.rounds ?? 8,
       bluff: 6,
       sale: 8,
       stack: (this.rules.rounds ?? 3) * this.names.length,
@@ -227,6 +234,7 @@ export class PartyGame {
     return structuredClone({
       points: this.points,
       used: this.used,
+      spent: this.spent,
       hits: this.hits,
       low: this.low,
       done: this.done,
@@ -433,21 +441,26 @@ export class PartyGame {
       const points = wasTie
         ? 0
         : distance <= e.margin
-          ? { 0: 4, 2: 2, 5: 1 }[e.margin] * (e.double ? 2 : 1)
+          ? { 0: 4, 2: 2, 5: 1 }[e.margin] *
+            (e.double ? (this.rules.multiplier ?? 2) : 1)
           : 0;
       this.add(team, points);
-      if (e.double) this.used.add(team);
+      if (e.double) this.spent.set(team, this.spent.get(team) + 1);
       return { team, ...e, points, distance };
     });
     this.card.turn.scoredDate = { year: date, verified: true };
     this.end();
     this.done++;
-    if (wasTie)
-      this.win(top(this.lines, (x) => -x.distance).map((x) => x.team));
-    else if (this.done >= 8) {
-      const high = top(this.active, (x) => this.points.get(x));
-      if (high.length === 1) this.win(high);
-      else this.tie = high;
+    if (wasTie || this.done >= this.goal) {
+      const leaders = wasTie
+        ? top(this.lines, (x) => -x.distance).map((x) => x.team)
+        : top(this.active, (x) => this.points.get(x));
+      if (leaders.length === 1 || this.rules.suddenDeath === false)
+        this.win(leaders);
+      else {
+        this.tie = leaders;
+        this.summary = "Closest year next · " + leaders.join(" / ");
+      }
     }
   }
   async seal() {
@@ -589,6 +602,30 @@ export class PartyGame {
       }
     }
     this.end("result", this.phase !== "void");
+  }
+  get judges() {
+    return this.names.filter((n) => n !== this.current);
+  }
+  judgeStack(user, body) {
+    valid(typeof body.correct === "boolean");
+    if (this.phase === "stackTie") host(user);
+    else {
+      valid(this.phase === "stackVote");
+      if (this.rules.shared) host(user);
+      const team = this.rules.shared ? body.team : this.table.team(user);
+      check(this.judges.includes(team), "Only the other teams can vote.", 403);
+      valid(!this.votes.has(team));
+      this.votes.set(team, body.correct);
+      if (this.votes.size < this.judges.length) return;
+      const yes = [...this.votes.values()].filter(Boolean).length;
+      if (yes * 2 === this.votes.size) {
+        this.phase = "stackTie";
+        return;
+      }
+      this.judged = yes * 2 > this.votes.size;
+    }
+    this.judged ??= body.correct;
+    this.scoreStack(this.room.library.date(this.card.key).year, this.judged);
   }
   scoreStack(date, correct) {
     // A year correction can return a settled miss to a live bank decision.
@@ -785,10 +822,24 @@ export class PartyGame {
           !this.continued,
       );
       if (op === "dispute") {
+        this.table.tools.flag(
+          "year",
+          this.card.key,
+          "Year disputed at the table",
+          this.card.turn.scoredDate?.year,
+        );
         this.disputed = true;
         return;
       }
       const date = year(b.year);
+      if (this.disputed || date !== this.room.sources.date(this.card.key)?.year)
+        this.table.tools.flag(
+          "year",
+          this.card.key,
+          "Year used to rescore the round",
+          date,
+        );
+      this.summary = undefined;
       this.restore();
       if (m === "close") this.scoreClose(date);
       else this.scoreStack(date, this.judged);
@@ -825,7 +876,8 @@ export class PartyGame {
       valid(
         [0, 2, 5].includes(b.margin) &&
           (!this.tie || !b.margin) &&
-          (!b.double || (!this.tie && !this.used.has(team))),
+          (!b.double ||
+            (!this.tie && this.spent.get(team) < (this.rules.uses ?? 1))),
       );
       this.entries.set(team, {
         year: date,
@@ -840,6 +892,8 @@ export class PartyGame {
           throw e;
         }
       }
+    } else if (m === "stack" && op === "judgeStack") {
+      this.judgeStack(user, b);
     } else if (m === "stack") {
       check(this.control(user), "Only the active player can decide.", 403);
       const final = this.creditStep;
@@ -855,7 +909,7 @@ export class PartyGame {
         await this.stop();
         this.call = final ? undefined : b.decade;
         this.card.turn.released = true;
-        if (final) this.phase = "credits";
+        if (final) this.phase = this.rules.stackVote ? "stackVote" : "credits";
         else this.scoreStack(this.room.library.date(this.card.key).year);
       } else if (op === "mark") {
         valid(p === "credits" && typeof correct === "boolean");
@@ -1046,13 +1100,18 @@ export class PartyGame {
     const source =
       p === "bid"
         ? this.bids
-        : p === "vote" || m === "selectors"
+        : p === "vote" || p === "stackVote" || m === "selectors"
           ? this.votes
           : this.entries;
-    const group = p === "answer" ? this.group : this.actors;
+    const group =
+      p === "answer"
+        ? this.group
+        : p === "stackVote"
+          ? this.judges
+          : this.actors;
     const inPlay =
       p === "listen" ||
-      ["extra", "answer", "bid", "invent", "vote"].includes(p);
+      ["extra", "answer", "bid", "invent", "vote", "stackVote"].includes(p);
     const choices = (proxy ? group : group.filter((n) => n === mine)).filter(
       (n) => !source.has(n),
     );
@@ -1102,7 +1161,14 @@ export class PartyGame {
       ...(m === "close"
         ? {
             tie: !!this.tie,
-            available: privateTeams.filter((n) => !this.used.has(n)),
+            multiplier: this.rules.multiplier ?? 2,
+            balances:
+              !screen && !this.tie
+                ? privateTeams.map((team) => ({
+                    team,
+                    left: (this.rules.uses ?? 1) - this.spent.get(team),
+                  }))
+                : undefined,
           }
         : {}),
       ...(m === "bluff"
