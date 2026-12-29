@@ -32,6 +32,7 @@ import {
   type Result,
   type Choices,
   type Mapping,
+  cardName,
 } from "./api";
 import { Auditions, AuditionBar, Listen } from "./audition";
 import { Sleeve } from "./art";
@@ -59,7 +60,10 @@ export function Modal({
   return (
     <dialog
       ref={element}
-      onCancel={close}
+      onCancel={(e) => {
+        e.preventDefault();
+        close();
+      }}
       aria-label={heading}
       onClick={(e) => {
         if (e.target === element.current) close();
@@ -366,6 +370,45 @@ export function Settings({
         </form>
       ) : (
         <div className="stack">
+          <h3 className="settingsGroup">Game</h3>
+          {room.game && (
+            <button
+              type="button"
+              className="zoneRow gameRow"
+              disabled={waiting}
+              onClick={() => setGameOpen(true)}
+            >
+              <Timer size={18} /> Game settings{" "}
+              <small>
+                {lengthLabel(room.game.duration)} ·{" "}
+                {room.game.teams.length
+                  ? room.game.teams.length + " teams"
+                  : "Add teams"}
+              </small>
+              <ChevronRight size={18} />
+            </button>
+          )}
+          <section className="profileChoice">
+            <h3>
+              <label htmlFor="card-layout">Card player layout</label>
+            </h3>
+            <select
+              id="card-layout"
+              value={room.layout ?? "vinyl"}
+              disabled={waiting}
+              onChange={(e) => send("layout", { layout: e.target.value })}
+            >
+              <option value="vinyl">Vinyl</option>
+              <option value="sleeve">Sleeve</option>
+            </select>
+            <small>
+              {room.layout === "sleeve"
+                ? "Clock beside the record"
+                : "Clock in the record"}{" "}
+              · All phones in this room
+            </small>
+          </section>
+          <h3 className="settingsGroup">Sound</h3>
           {!room.onDevice && (
             <div>
               <h3>Roon zone</h3>
@@ -443,49 +486,6 @@ export function Settings({
                 </>
               )}
             </section>
-          )}
-          <section className="profileChoice">
-            <h3>
-              <label htmlFor="card-layout">Card player layout</label>
-            </h3>
-            <select
-              id="card-layout"
-              value={room.layout ?? "vinyl"}
-              disabled={waiting}
-              onChange={(e) => send("layout", { layout: e.target.value })}
-            >
-              <option value="vinyl">Vinyl</option>
-              <option value="sleeve">Sleeve</option>
-            </select>
-            <small>
-              {room.layout === "sleeve"
-                ? "Clock beside the record"
-                : "Clock in the record"}{" "}
-              · All phones in this room
-            </small>
-          </section>
-          {room.game && (
-            <button
-              type="button"
-              className="zoneRow gameRow"
-              disabled={waiting}
-              onClick={() => setGameOpen(true)}
-            >
-              <Timer size={18} /> Game settings{" "}
-              <small>
-                {lengthLabel(room.game.duration)} ·{" "}
-                {room.game.teams.length
-                  ? room.game.teams.length + " teams"
-                  : "Add teams"}
-              </small>
-              <ChevronRight size={18} />
-            </button>
-          )}
-          {invite && (
-            <button type="button" className="zoneRow" onClick={invite}>
-              <QrCode size={18} /> Invite guests
-              <ChevronRight size={18} />
-            </button>
           )}
           {room.demo && (
             <p className="note">
@@ -565,43 +565,13 @@ export function Settings({
               )}
             </section>
           )}
-          {recordings && (
-            <button className="zoneRow" type="button" onClick={recordings}>
-              <Library size={18} />
-              Card library
+          <h3 className="settingsGroup">Guests</h3>
+          {invite && (
+            <button type="button" className="zoneRow" onClick={invite}>
+              <QrCode size={18} /> Invite guests
               <ChevronRight size={18} />
             </button>
           )}
-          {!room.onDevice && (
-            <>
-              <a
-                className="zoneRow libraryLink"
-                href="/?admin=1&panel=matches&selection=1"
-              >
-                <Library size={18} />
-                Card library
-                <ChevronRight size={18} />
-              </a>
-              <a
-                className="zoneRow libraryLink"
-                href="/?admin=1&panel=matches&playlists=1"
-              >
-                <ListMusic size={18} />
-                Roon playlists
-                <ChevronRight size={18} />
-              </a>
-            </>
-          )}
-          <button
-            type="button"
-            className="zoneRow"
-            disabled={waiting}
-            onClick={() => setManaging(true)}
-          >
-            <Link2 size={18} /> Card mappings
-            <span className="count">{room.mappingCount || 0}</span>
-            <ChevronRight size={18} />
-          </button>
           {room.mode === "cards" && (
             <button
               type="button"
@@ -659,6 +629,44 @@ export function Settings({
               )}
             </>
           )}
+          <h3 className="settingsGroup">Library</h3>
+          {recordings && (
+            <button className="zoneRow" type="button" onClick={recordings}>
+              <Library size={18} />
+              Card library
+              <ChevronRight size={18} />
+            </button>
+          )}
+          {!room.onDevice && (
+            <>
+              <a
+                className="zoneRow libraryLink"
+                href="/?admin=1&panel=matches&selection=1"
+              >
+                <Library size={18} />
+                Songs for this game
+                <ChevronRight size={18} />
+              </a>
+              <a
+                className="zoneRow libraryLink"
+                href="/?admin=1&panel=matches&playlists=1"
+              >
+                <ListMusic size={18} />
+                Roon playlists
+                <ChevronRight size={18} />
+              </a>
+            </>
+          )}
+          <button
+            type="button"
+            className="zoneRow"
+            disabled={waiting}
+            onClick={() => setManaging(true)}
+          >
+            <Link2 size={18} /> Saved mappings
+            <span className="count">{room.mappingCount || 0}</span>
+            <ChevronRight size={18} />
+          </button>
           {room.mode === "cards" && (
             <p>
               {room.online
@@ -666,6 +674,7 @@ export function Settings({
                 : "Offline lookup uses your saved card links."}
             </p>
           )}
+          <h3 className="settingsGroup">Host access</h3>
           <button
             type="button"
             className="zoneRow"
@@ -689,7 +698,8 @@ export function Settings({
   );
 }
 
-function cardLabel(key: string) {
+function cardLabel({ key, reference }: Mapping) {
+  if (reference) return cardName(reference);
   const parts = key.split("/");
   if (parts.length === 1) return key;
   const number = parts.pop();
@@ -740,12 +750,12 @@ function Mappings({
       />
     );
   const visible = mappings?.filter((m) =>
-    [m.key, m.title, m.artist].some((text) =>
+    [m.key, cardLabel(m), m.title, m.artist].some((text) =>
       text.toLowerCase().includes(filter.trim().toLowerCase()),
     ),
   );
   return (
-    <Modal heading="Card mappings" close={close} focusInput={false}>
+    <Modal heading="Saved mappings" close={close} focusInput={false}>
       <AuditionBar />
       <p>Tap the title to edit a saved link.</p>
       {notice && (
@@ -790,14 +800,14 @@ function Mappings({
                 }}
               >
                 <span className="track">
-                  <small>{cardLabel(m.key)}</small>
                   <strong>{m.title}</strong>
                   <span>{m.artist}</span>
+                  <small>{cardLabel(m)}</small>
                 </span>
                 <Pencil size={18} />
               </button>
               <Listen
-                label={cardLabel(m.key) + " link"}
+                label={cardLabel(m) + " link"}
                 track={m}
                 choice={{ mapping: m.key, previous: m }}
               />
@@ -971,7 +981,7 @@ export function Request({
           token: track.token,
           previous: mapping,
         });
-        notify("Saved " + track.title + " for " + cardLabel(mapping.key) + ".");
+        notify("Saved " + track.title + " for " + cardLabel(mapping) + ".");
       } else if (code) {
         const result = await api<{ round: string; saved?: boolean }>("link", {
           code,
@@ -1010,7 +1020,7 @@ export function Request({
           <AuditionBar />
           <div className="withSample">
             <div className="note mappingDetails">
-              <small>{cardLabel(mapping.key)}</small>
+              <small>{cardLabel(mapping)}</small>
               <strong>{mapping.title}</strong>
               <span>{mapping.artist}</span>
             </div>

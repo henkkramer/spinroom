@@ -563,13 +563,18 @@ test("An explicit library year edit corrects the last placement only and never r
   await send(host, "place", { index: 0 });
   await send(host, "release");
   const key = room.card.key;
-  const save = (year) =>
+  const save = (year, confirmRound) =>
     send(host, "year-save", {
+      confirmRound,
       key,
       version: room.library.row(key).version,
       year,
     });
-  await save(2014);
+  const prompt = await save(2014);
+  assert.equal(prompt.confirmation.team, room.card.team);
+  assert.notEqual(state().board.answer.year, 2014);
+  await rejected(save(2014, "old-round"), 409);
+  await save(2014, prompt.confirmation.round);
   assert.equal(state().board.answer.year, 2014);
   assert(!state().board.winner);
   assert.equal(state().board.scores[0].count, 1);

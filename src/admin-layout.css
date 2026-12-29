@@ -1,0 +1,824 @@
+/* Shared library controls. Keep the compact picker usable inside an invited host dialog too. */
+.libraryPage {
+  padding-inline: clamp(12px, 3vw, 40px);
+  padding-bottom: 32px;
+}
+.libraryPage .libBar {
+  min-height: 60px;
+}
+.libraryPage .libHeading {
+  margin: 12px 0;
+  align-items: center;
+  gap: 6px;
+}
+.libraryPage .libKicker,
+.libraryPage .libHeading p,
+.adminNav .pageChooser,
+.libraryPage .adminNav button span small {
+  display: none;
+}
+.libraryPage .libHeading h1 {
+  font-size: 30px;
+  margin: 0;
+}
+.libraryPage .libHeading label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: min(100%, 520px);
+}
+.libraryPage .libHeading select {
+  margin-top: 0;
+  min-width: 0;
+}
+.libraryPage .adminNav {
+  margin: 10px 0;
+  grid-template-columns: repeat(6, 1fr) auto;
+}
+.libraryPage .adminNav[data-device="true"] {
+  grid-template-columns: repeat(2, 1fr);
+}
+.adminNav button:not(.pageChooser) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 6px;
+}
+.adminNav button span {
+  margin: 0;
+}
+.adminNav [data-dirty="true"]::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fa6830;
+  flex: none;
+}
+.libraryPage :is(.primary, .soft, .textBtn, select) {
+  min-height: 39px;
+  font-size: 14px;
+  line-height: 1.2;
+}
+.libraryPage :is(.primary, .soft) {
+  padding: 8px 13px;
+}
+.libraryPage :focus-visible,
+.sourcePicker :focus-visible {
+  outline: 3px solid #1662be;
+  outline-offset: 2px;
+}
+.libraryPage select,
+.libraryPage .libRun select {
+  background-color: #fff;
+  color: #232320;
+  border: 1px solid #918e83;
+  color-scheme: light;
+  min-width: 0;
+}
+.libraryPage .libRun select:focus {
+  outline: 3px solid #1662be;
+  outline-offset: 2px;
+}
+.libraryPage .libRun select option {
+  background: white;
+  color: #232320;
+}
+.resultStart {
+  font-size: 13px;
+  font-weight: 650;
+  color: #535149;
+  margin: 6px 0;
+  scroll-margin-top: 12px;
+  line-height: 1.4;
+}
+.resultStart:focus {
+  background: #ffeadc;
+  outline-offset: -3px;
+}
+.libTable .resultStart {
+  padding-inline: 14px;
+  scroll-margin-top: 92px;
+}
+.libraryPage :is(input, button, select, .packOption) {
+  scroll-margin-block: 96px;
+}
+.libraryPage .libNotice {
+  position: static;
+  transform: none;
+  width: auto;
+  max-width: 100%;
+  margin: 4px 0;
+  padding: 5px 9px;
+  min-height: 36px;
+  box-shadow: none;
+  border-radius: 10px;
+}
+.libraryPage .libNotice button {
+  min-height: 34px;
+}
+.libraryPage .libNotice button:last-child {
+  color: white;
+}
+.libraryPage .libNotice span {
+  overflow-wrap: anywhere;
+  flex: 1;
+}
+.speakerStrip {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 1fr minmax(320px, 34%);
+  background: var(--paper);
+  align-items: center;
+  gap: 10px;
+}
+.speakerStrip .auditionBar {
+  position: static;
+  margin: 4px 0;
+  box-shadow: none;
+}
+.speakerStrip .auditionInfo {
+  min-height: 49px;
+  padding: 5px 12px;
+}
+.noticeSlot {
+  min-height: 52px;
+}
+.lookupOptions,
+.lookupOptions label,
+.jobStrip,
+.taskLine,
+.reasonLinks,
+.modeChoice,
+.modeChoice > div,
+.listSearch,
+.bulk,
+.saveBar,
+.packRun,
+.matchTools,
+.yearProgress,
+.draftDialog > div {
+  display: flex;
+  align-items: center;
+  gap: 6px 12px;
+  flex-wrap: wrap;
+}
+.taskLine,
+.packRun,
+.matchTools,
+.jobStrip,
+.yearProgress {
+  margin: 7px 0;
+}
+.lookupOptions label {
+  gap: 6px;
+  min-height: 37px;
+  font-size: 14px;
+  font-weight: 650;
+}
+.lookupOptions input {
+  accent-color: #b54316;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+}
+.lookupOptions small,
+.packRun small,
+.matchTools small,
+.listSearch small,
+.origin {
+  color: #5c584d;
+  font-size: 13px;
+}
+.origin {
+  display: block;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+.libraryPage .jobStrip {
+  background: #293a32;
+  border-radius: 14px;
+  color: #fff;
+  padding: 6px 12px;
+  font-size: 14px;
+  justify-content: space-between;
+}
+.jobStrip span {
+  flex: 1 1 160px;
+  overflow-wrap: anywhere;
+}
+.libraryPage .jobStrip button {
+  color: #172b1e;
+  background: #d8f6dd;
+}
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  min-height: 62px;
+  padding: 10px 13px max(10px, env(safe-area-inset-bottom));
+  background: #25241f;
+  color: #fff;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px #211b1422;
+  margin-top: 12px;
+  font-size: 14px;
+  line-height: 1.25;
+}
+.saveBar span {
+  margin-right: auto;
+  flex: 1 1 130px;
+}
+.saveBar button.primary,
+.saveBar button.soft {
+  min-height: 42px;
+  width: auto;
+  min-width: 0;
+  font-size: 14px;
+  padding: 8px 12px;
+}
+.saveBar button.primary {
+  color: #281006;
+  background: #ff8959;
+}
+.saveBar button.soft {
+  background: #f9f8f4;
+  color: #24221e;
+}
+.saveBar button.primary:disabled {
+  background: #5b5a53;
+  color: #f1efe9;
+  opacity: 1;
+}
+.draftDialog {
+  padding: 24px;
+  max-width: min(440px, 93vw);
+  margin: auto;
+  border-radius: 22px;
+}
+.poolBox {
+  background: #24241f;
+  color: #fff;
+  padding: 14px 18px;
+  border-radius: 16px;
+}
+.poolBox p,
+.poolBox small {
+  color: #f4efe5;
+  font-size: 14px;
+  margin: 0;
+}
+.poolFacts {
+  font-size: 14px;
+}
+.poolFacts strong {
+  font-size: 20px;
+  color: #ffab7b;
+}
+.modeChoice {
+  margin: 10px 0;
+}
+.modeChoice > div {
+  gap: 4px;
+}
+.modeChoice button {
+  font-weight: 650;
+  background: #403f39;
+  border-radius: 10px;
+  font-size: 14px;
+  min-height: 40px;
+  padding: 7px 14px;
+  color: white;
+}
+.modeChoice button[aria-pressed="true"] {
+  color: #2c160e;
+  background: #ff9968;
+}
+.libraryPage .reasonLinks .textBtn {
+  color: #ffb48e;
+}
+.libraryPage .listSearch .packSearch {
+  min-width: 0;
+  flex: 1 1 240px;
+}
+.listSearch input {
+  width: 100%;
+  min-width: 0;
+}
+.listSearch .soft[aria-pressed="true"] {
+  background: #25251f;
+  color: white;
+}
+.libraryPage .bulk .textBtn,
+.libraryPage .reasonLinks .textBtn {
+  min-height: 34px;
+}
+.runDetails,
+.syncHelp {
+  font-size: 14px;
+  line-height: 1.5;
+  margin: 6px 0;
+}
+.libraryPage summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+}
+.libraryPage .listActions,
+.libraryPage .listTile .packOption,
+.libraryPage .packOption,
+.sourcePicker .packOption {
+  gap: 4px 10px;
+}
+.libraryPage .listTile .packOption,
+.libraryPage .packOption,
+.sourcePicker .packOption {
+  padding: 11px 13px;
+}
+.libraryPage .packOption small,
+.sourcePicker .packOption small {
+  font-size: 13px;
+  color: #565246;
+  line-height: 1.3;
+  display: block;
+}
+.libraryPage .packOption strong,
+.sourcePicker .packOption strong {
+  margin: 1px 0 3px;
+  line-height: 1.2;
+  font-size: 16px;
+}
+.libraryPage .listActions {
+  justify-content: flex-start;
+  margin-inline: 12px;
+}
+.libraryPage .listActions .textBtn {
+  min-height: 34px;
+  font-size: 13px;
+}
+.libraryPage .listActions svg {
+  display: none;
+}
+.libraryPage .packFilter,
+.libraryPage .adminFilters,
+.libraryPage .adminRow {
+  margin: 7px 0;
+}
+.libraryPage .adminRow {
+  padding: 11px 14px;
+}
+.libraryPage .adminRow strong {
+  font-size: 17px;
+}
+.libraryPage .adminRow small,
+.libraryPage .adminRow p {
+  margin: 2px 0;
+  font-size: 13px;
+}
+.libraryPage .yearRow,
+.libraryPage .libRow {
+  padding: 9px 14px;
+}
+.libraryPage .libToolbar {
+  padding: 7px 12px;
+  gap: 6px;
+}
+.libraryPage .libFilters {
+  gap: 3px;
+}
+.libraryPage .libFilters button {
+  padding-inline: 8px;
+}
+.libraryPage .libFilters button span {
+  margin-left: 3px;
+}
+.libraryPage .libTable {
+  overflow: clip;
+}
+.libraryPage .matchTools {
+  justify-content: space-between;
+  gap: 6px;
+}
+.libraryPage .libRun {
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 6px;
+}
+.libraryPage .libRun button {
+  padding-inline: 9px;
+  min-width: 0;
+}
+.libraryPage .yearProgress {
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  gap: 7px;
+}
+.libraryPage .yearProgress details {
+  max-width: 100%;
+  color: #3b3934;
+}
+.libraryPage .yearProgress :is(p, small, a) {
+  color: #4b463d;
+}
+.libraryPage .yearProgress button {
+  margin: 0;
+  min-width: 0;
+}
+@media (max-width: 980px) {
+  .libraryPage .adminNav {
+    grid-template-columns: repeat(4, 1fr);
+  }
+  .libraryPage .adminNav .adminFlags {
+    grid-column: span 2;
+  }
+}
+@media (max-width: 740px) {
+  .libraryPage .libBar {
+    min-height: 50px;
+  }
+  .libraryPage .adminNav,
+  .libraryPage .adminNav[data-device="true"] {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    margin: 7px 0;
+    gap: 5px;
+  }
+  .libraryPage .adminNav .adminFlags {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .libraryPage .adminNav .pageChooser {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    background: #282722;
+    color: white;
+    min-height: 40px;
+    padding: 7px 10px;
+  }
+  .adminNav .pageChooser span {
+    color: #ffa36f;
+  }
+  .adminNav[data-expanded="false"] button:not(.pageChooser, .adminFlags),
+  .adminNav .adminFlags .flagWord {
+    display: none;
+  }
+  .libraryPage .libHeading {
+    margin: 9px 0;
+  }
+  .libraryPage .libHeading h1 {
+    font-size: 23px;
+  }
+  .libraryPage .libHeading label {
+    font-size: 12px;
+    flex: 1 1 150px;
+    gap: 4px;
+  }
+  .libraryPage .libHeading select {
+    font-size: 15px;
+    padding: 5px;
+    width: 100%;
+    text-overflow: ellipsis;
+  }
+  .libraryPage .libHeading select:focus,
+  .libraryPage select:focus {
+    font-size: 16px;
+  }
+  .libraryPage .adminFilters,
+  .libraryPage .libToolbar,
+  .listSearch,
+  .lookupOptions,
+  .taskLine,
+  .packRun {
+    gap: 6px;
+  }
+  .libraryPage .adminFilters > div {
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .libraryPage .adminFilters button {
+    padding: 6px 9px;
+    min-height: 36px;
+  }
+  .libraryPage .listSearch .packSearch {
+    flex: 1 1 160px;
+  }
+  .libraryPage .packSearch {
+    min-height: 40px;
+    padding: 6px 9px;
+  }
+  .libraryPage .packSearch input {
+    font-size: 16px;
+  }
+  .libraryPage .listSearch .textBtn {
+    min-height: 34px;
+  }
+  .libraryPage .listSearch small {
+    flex: 1 1 110px;
+  }
+  .lookupOptions {
+    gap: 2px 12px;
+  }
+  .lookupOptions label {
+    min-height: 34px;
+    font-size: 13px;
+  }
+  .lookupOptions small {
+    flex-basis: 100%;
+  }
+  .libraryPage :is(.primary, .soft, .textBtn, select) {
+    font-size: 13px;
+  }
+  .libraryPage :is(.primary, .soft) {
+    padding-inline: 9px;
+  }
+  .saveBar {
+    padding: 7px 9px max(7px, env(safe-area-inset-bottom));
+    gap: 5px;
+    font-size: 13px;
+    min-height: 56px;
+  }
+  .saveBar span {
+    flex: 1 1 75px;
+  }
+  .saveBar button.primary,
+  .saveBar button.soft {
+    font-size: 13px;
+    padding: 7px;
+  }
+  .poolBox {
+    padding: 11px 12px;
+  }
+  .poolBox p,
+  .poolBox small,
+  .poolFacts {
+    font-size: 13px;
+  }
+  .poolFacts strong {
+    font-size: 17px;
+  }
+  .modeChoice {
+    gap: 5px;
+    margin: 7px 0;
+  }
+  .modeChoice > div {
+    width: 100%;
+    flex-wrap: nowrap;
+  }
+  .modeChoice button {
+    padding: 6px 8px;
+    flex: 1 1 auto;
+    min-height: 38px;
+    font-size: 13px;
+  }
+  .libraryPage .libToolbar {
+    flex-wrap: wrap;
+  }
+  .libraryPage .libFind {
+    width: 100%;
+  }
+  .libraryPage .libFilters {
+    flex-wrap: wrap;
+    gap: 2px;
+  }
+  .libraryPage .libFilters button {
+    padding: 3px 6px;
+    min-height: 34px;
+    font-size: 12px;
+  }
+  .libraryPage .libRow,
+  .libraryPage .yearRow,
+  .libraryPage .adminRow {
+    padding: 9px 10px;
+    gap: 6px;
+  }
+  .libraryPage .libRow .libExpected small,
+  .libraryPage .libRecording > small:first-child {
+    display: none;
+  }
+  .libraryPage .libRun select {
+    min-width: 0;
+    width: 100%;
+  }
+  .libraryPage .libRun button {
+    min-height: 41px;
+    width: 100%;
+  }
+  .libraryPage .yearProgress button {
+    width: auto;
+  }
+  .libraryPage .packRun select {
+    flex: 1 1 128px;
+  }
+  .libraryPage .packRun button.primary {
+    flex: 1 1 178px;
+  }
+  .libraryPage .packRun small {
+    flex: 1 1 95px;
+  }
+  .libraryPage .speakerStrip {
+    display: block;
+  }
+  .speakerStrip .auditionBar {
+    margin: 0;
+  }
+  .speakerStrip .auditionInfo {
+    padding: 4px 9px;
+    min-height: 40px;
+  }
+  .speakerStrip .auditionBar:not(.active) .auditionInfo span {
+    display: none;
+  }
+  .noticeSlot {
+    min-height: 44px;
+  }
+  .libraryPage .speakerStrip .libNotice {
+    margin: 0;
+    padding: 2px 8px;
+    min-height: 44px;
+    font-size: 13px;
+  }
+  .libTable .resultStart {
+    scroll-margin-top: 105px;
+  }
+  .libraryPage .yearRow form {
+    min-width: 0;
+  }
+  .libraryPage .yearRow form input {
+    font-size: 16px;
+  }
+}
+@media (max-height: 500px) {
+  .libraryPage .speakerStrip,
+  .saveBar {
+    position: static;
+  }
+}
+.libraryPage .phoneFilter {
+  display: none;
+}
+.libraryPage .adminNav .adminFlags {
+  font-size: 14px;
+}
+.libraryPage .libRow {
+  padding-block: 6px;
+}
+.libraryPage .libTable .resultStart {
+  margin-block: 2px;
+}
+.libraryPage .libTitles {
+  padding-block: 4px;
+}
+.libraryPage .libRowActions {
+  gap: 4px;
+}
+.libraryPage .speakerStrip {
+  background: #ebeae3;
+  border-radius: 13px;
+  margin: 6px 0;
+}
+.libraryPage .speakerStrip .auditionBar {
+  margin: 0;
+}
+.libraryPage .adminRow form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.libraryPage .origin:empty {
+  display: none;
+}
+@media (min-width: 981px) {
+  .libraryPage .libBar {
+    min-height: 53px;
+  }
+  .libraryPage .libHeading {
+    margin: 9px 0;
+  }
+  .libraryPage .adminNav {
+    margin: 8px 0;
+  }
+  .libraryPage .libToolbar {
+    padding-block: 5px;
+  }
+  .libraryPage .libFilters button {
+    min-height: 36px;
+  }
+}
+@media (max-width: 740px) {
+  .libraryPage .libHeading label {
+    font-size: 0;
+    gap: 0;
+  }
+  .libraryPage .libHeading select {
+    font-size: 16px;
+  }
+  .libraryPage .phoneFilter {
+    display: block;
+    flex: 0 1 43%;
+    padding: 6px;
+    font-size: 14px;
+  }
+  .libraryPage .phoneFilter + .libFilters {
+    display: none;
+  }
+  .libraryPage .libToolbar .libFind {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+    padding-inline: 8px;
+  }
+  .libraryPage .libToolbar .libFind input {
+    width: 100%;
+    min-width: 0;
+  }
+  .libraryPage .speakerStrip {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1px;
+  }
+  .noticeSlot {
+    min-height: 42px;
+  }
+  .noticeSlot:not(:empty) {
+    width: min(68vw, 300px);
+  }
+  .speakerStrip:has(.auditionBar.active) {
+    display: block;
+  }
+  .speakerStrip:has(.auditionBar.active) .noticeSlot:empty {
+    display: none;
+  }
+  .speakerStrip:has(.auditionBar.active) .noticeSlot {
+    width: 100%;
+  }
+  .libraryPage .matchTools {
+    font-size: 13px;
+  }
+  .libraryPage .matchTools small {
+    font-size: 12px;
+  }
+  .libraryPage .libRun select {
+    font-size: 16px;
+    min-height: 39px;
+    padding-block: 6px;
+  }
+  .libraryPage .libRow[data-equal="true"] .libExpected .libSong {
+    display: none;
+  }
+  .libraryPage .libRow[data-equal="true"] .libExpected .origin {
+    font-size: 12px;
+  }
+  .libraryPage .libRow[data-equal="true"]:not(.libReviewRow) {
+    grid-template-areas: "id tag edit" "target target target" "expected expected expected";
+  }
+  .libraryPage .libRow[data-equal="true"].libReviewRow {
+    grid-template-areas: "id tag" "target target" "expected expected" "actions actions";
+  }
+  .libraryPage .libRow:not(.libTitles) {
+    gap: 4px 6px;
+  }
+  .libraryPage .libRow[data-equal="false"] .libExpected > small:first-child,
+  .libraryPage .libRow[data-equal="false"] .libRecording > small:first-child {
+    display: block;
+  }
+  .libraryPage .libRow.libReviewRow .libStatus {
+    display: flex;
+    gap: 5px;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: end;
+  }
+  .libraryPage .packRun select {
+    flex-basis: 100%;
+  }
+  .libraryPage .libRow .origin {
+    max-width: 100%;
+  }
+}
+@media (max-width: 740px) {
+  .libraryPage .packRun {
+    display: grid;
+    grid-template-columns: 1fr auto auto;
+  }
+  .libraryPage .packRun select,
+  .libraryPage .packRun .primary {
+    grid-column: 1/-1;
+    width: 100%;
+  }
+  .libraryPage .packRun select {
+    font-size: 16px;
+  }
+  .libraryPage .packRun small {
+    line-height: 1.2;
+  }
+  .libraryPage .packRun .textBtn {
+    padding-inline: 1px;
+  }
+}

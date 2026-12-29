@@ -436,11 +436,11 @@ export class Table {
   pool(
     timeline = dated(this.rules.style),
     completeOnly = this.rules.completeOnly,
+    pool = poolFor(this.room),
   ) {
     const { room } = this;
     const eligible = [],
       seen = new Set();
-    const pool = poolFor(room);
     for (const [key, item] of room.library.items) {
       if (this.tools?.held(key)) continue;
       if (!accepts(pool, item)) continue;

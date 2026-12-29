@@ -1258,6 +1258,12 @@ test("Disputes, year corrections, set-asides and song flags stay in a private pe
   await send("resolve-flag", held);
   assert(!s.table.tools.held(held.key));
   assert.equal((await send("review-flags")).flags.length, 2);
+  const song = flags.find((x) => x.kind === "song");
+  const undo = { undo: song.id, stamp: song.stamp };
+  await send("resolve-flag", song);
+  await assert.rejects(send("resolve-flag", { ...undo, stamp: "stale" }));
+  assert.equal((await send("resolve-flag", undo)).flags.length, 2);
+  await assert.rejects(send("resolve-flag", undo));
   assert.equal(s.phase, "void");
 });
 test("Shared Risk the Stack casts one vote per rival and cannot bypass a negative majority", async (t) => {

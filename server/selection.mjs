@@ -1,12 +1,13 @@
 import { createHash, randomUUID } from "node:crypto";
+import { dated } from "./modes.mjs";
 import { check } from "./util.mjs";
 
 // A room owns its draw filter, never the owner's catalogue or sync switches.
 // No selection means follow the original library source mode, including future additions.
-export function poolFor(room) {
+export function poolFor(room, chosen = room.settings.gameSources, defaults) {
   const { decks, playlists } = room.sources;
-  const { mode, enabled } = playlists.saved;
-  const chosen = room.settings.gameSources;
+  const { enabled } = playlists.saved;
+  const mode = defaults ?? playlists.saved.mode;
   const packs = decks
     .map((d) => d.id)
     .filter((id) => (chosen ? chosen.includes(id) : mode !== "playlists"));
@@ -42,7 +43,7 @@ export function selectedTrack(item, pool) {
 
 const hash = (data) =>
   createHash("sha256").update(JSON.stringify(data)).digest("hex");
-export function gameSources(room, user, change) {
+export function gameSources(room, user, change, preview = false, rules) {
   check(
     user.host && (!room.delegated || user.chooseSources === true),
     "The owner must allow game selection for this invitation.",
@@ -52,6 +53,7 @@ export function gameSources(room, user, change) {
   const { saved } = library.playlists;
   const pool = poolFor(room);
   const counts = new Map();
+  const owner = !room.home && !room.delegated;
   for (const [key, item] of library.items) {
     if (room.table.tools.held(key)) continue;
     if (!item.track && !room.table.readyTrack(key, item)) continue;
@@ -70,6 +72,8 @@ export function gameSources(room, user, change) {
     byToken.set(token, id);
     options.push({
       token,
+      // A stable reference lets the UI reconcile a draft when token positions change.
+      ref: hash([room.sourceSalt, id]).slice(0, 24),
       name,
       kind,
       linked,
@@ -86,40 +90,98 @@ export function gameSources(room, user, change) {
     room.sourceSalt,
     options.map((o) => [byToken.get(o.token), o.selected]),
     pool.custom,
+    saved.mode,
   ]);
-  if (!change) return { options, version, custom: pool.custom };
-  check(
-    !room.scanning &&
-      !room.table.live &&
-      !room.table.tools.opening &&
-      !(
-        room.table.session?.isClock &&
-        room.table.session.poolAtStart &&
-        !room.table.winner
-      ),
-    "Finish the current card or clock run before changing sources.",
-    409,
-  );
+  const stats = (pool) => {
+    const timeline = dated(rules?.style ?? room.table.rules.style);
+    const complete = rules?.completeOnly ?? room.table.rules.completeOnly;
+    const requireYear = timeline || !!complete;
+    const tracks = room.table.pool(timeline, complete, pool);
+    const statistics = { ready: tracks.length, requireYear };
+    if (owner) {
+      let missing = 0,
+        unlinked = 0,
+        held = 0;
+      for (const [key, item] of library.items) {
+        if (!accepts(pool, item)) continue;
+        if (room.table.tools.held(key)) {
+          held++;
+          continue;
+        }
+        const entry = library.cards.matches[key];
+        const link =
+          room.table.readyTrack(key, item, pool) ??
+          (complete && !entry?.error && entry?.options?.[0]);
+        if (
+          !link?.title?.trim() ||
+          !link.artist?.trim() ||
+          (complete &&
+            library.hasYear(key) &&
+            !room.table.completeTrack(key, item, pool))
+        )
+          unlinked++;
+        if (requireYear && !library.hasYear(key)) missing++;
+      }
+      Object.assign(statistics, { missing, unlinked, held });
+    }
+    return statistics;
+  };
+  if (!change)
+    return {
+      options,
+      version,
+      custom: pool.custom,
+      ...(!room.delegated ? { mode: saved.mode } : {}),
+      ...stats(pool),
+    };
+  if (!preview)
+    check(
+      !room.scanning &&
+        !room.table.live &&
+        !room.table.tools.opening &&
+        !(
+          room.table.session?.isClock &&
+          room.table.session.poolAtStart &&
+          !room.table.winner
+        ),
+      "Finish the current card or clock run before changing sources.",
+      409,
+    );
   check(
     change.version === version,
-    "The source list changed. Reload the selection before saving.",
+    "The source list changed. Check your choices before saving.",
     409,
   );
-  const { tokens } = change;
+  const { tokens, mode } = change;
+  check(
+    mode === undefined ||
+      (owner &&
+        tokens === null &&
+        ["both", "packs", "playlists"].includes(mode)),
+    "Only Home can edit library defaults.",
+    403,
+  );
   check(
     (tokens === null && !room.delegated) ||
       (Array.isArray(tokens) &&
-        tokens.length &&
+        (tokens.length || preview) &&
         tokens.length <= options.length &&
         new Set(tokens).size === tokens.length &&
         tokens.every((t) => byToken.has(t))),
     "Choose at least one source from this room.",
   );
+  const ids = tokens?.map((t) => byToken.get(t)) ?? null;
+  if (preview) return stats(poolFor(room, ids, mode));
   const settings = { ...room.settings };
-  if (tokens === null) delete settings.gameSources;
-  else settings.gameSources = tokens.map((t) => byToken.get(t));
+  if (ids === null) delete settings.gameSources;
+  else settings.gameSources = ids;
+  if (mode && mode !== saved.mode) {
+    library.playlists.setMode(mode);
+  }
   room.store.save("room", settings);
   room.settings = settings;
+  library.readyCache = undefined;
+  room.mappingVersion++;
   room.changed();
   return gameSources(room, user);
 }

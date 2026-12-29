@@ -101,7 +101,13 @@ export class Playlists {
   state() {
     const { enabled, mode, version } = this.saved;
     return {
-      options: this.options(),
+      options: this.options().map((o) => ({
+        ...o,
+        inPlay:
+          enabled.includes(o.id) &&
+          (this.room.settings.gameSources?.includes("Roon/" + o.id) ??
+            mode !== "packs"),
+      })),
       enabled,
       mode,
       version,
@@ -144,7 +150,25 @@ export class Playlists {
       return this.state();
     });
   }
-  save({ enabled, mode, version }) {
+  // Changing the draw preset leaves row versions and the active job intact.
+  setMode(mode) {
+    check(
+      ["packs", "playlists", "both"].includes(mode),
+      "Choose a draw source.",
+    );
+    check(
+      mode !== "playlists" || this.saved.enabled.length,
+      "Enable a playlist first.",
+    );
+    const next = { ...this.saved, mode, version: this.saved.version + 1 };
+    this.room.store.save("playlists", next);
+    this.saved = next;
+    this.library.readyCache = undefined;
+    if (this.library.job?.running && this.library.job.online)
+      this.rememberYears(true);
+    this.room.deviceRoom?.changed();
+  }
+  save({ enabled, mode = this.saved.mode, version }) {
     check(
       version === this.saved.version,
       "Playlist choices changed. Refresh before saving.",

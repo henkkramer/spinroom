@@ -55,19 +55,40 @@ try {
   const host = await visit(375, "/?admin=1&panel=matches&playlists=1");
   const pop = host.getByRole("checkbox", { name: "Dance floor" });
   const group = host.locator(".listPanel");
-  const tab = async (name) => click(host, name);
+  const tab = async (name) => {
+    if (
+      [
+        "Game selection",
+        "Recordings",
+        "Packs",
+        "Playlists",
+        "Albums",
+        "Card years",
+      ].includes(name)
+    ) {
+      await host.locator(".adminNav").waitFor();
+      const pageButton = host.locator(
+        '.adminNav button[aria-label="' + name + '"]',
+      );
+      if (!(await pageButton.isVisible()))
+        await host.locator(".pageChooser").click();
+      await pageButton.click();
+    } else await click(host, name);
+  };
   const action = async (name) => click(group, name);
   await pop.waitFor();
-  await action("Show tracks");
+  await action("First 5 tracks");
   await group.getByText("Waterloo · ABBA").first().waitFor();
   await action("Hide tracks");
   await pop.check();
-  await action("Draw from playlists");
   await tab("Packs");
   await tab("Playlists");
   assert(await pop.isChecked());
-  await action("Save & sync");
-  await text(host, "3 synced · 3 with years");
+  await action("Save & sync 1 playlist");
+  await group
+    .getByText(/3 synced · 0 missing years/)
+    .first()
+    .waitFor();
   await shot(host, "playlist-phone");
   // Inject intermediate snapshots for a list much larger than the demo.
   // The actual sync, saved dates and draw are exercised above and below.
@@ -88,7 +109,7 @@ try {
     const snapshot = await response.json();
     await route.fulfill({ response, json: { ...snapshot, job: progress } });
   };
-  await host.route("**/api/library", respond);
+  await host.route("**/api/library-status", respond);
   await host.reload();
   await text(host, "Waiting for music to stop on Study");
   await shot(host, "sync-waiting");
@@ -132,32 +153,36 @@ try {
   await text(host, "Looking up missing years");
   await text(host, "10 of 20 checked · 4 found");
   await text(host, "Checking iTunes · 2 found on iTunes");
-  await action("Draw from both");
-  assert(!(await button(group, "Save").isDisabled()));
-  await action("Reset");
+  assert(
+    await host.getByRole("button", { name: "Pause year lookup" }).isVisible(),
+  );
   await shot(host, "sync-years");
-  await host.unroute("**/api/library", respond);
+  await host.unroute("**/api/library-status", respond);
   await host.reload();
-  await text(host, "3 synced · 3 with years");
+  await group
+    .getByText(/3 synced · 0 missing years/)
+    .first()
+    .waitFor();
 
   await action("Review years");
-  await text(host, "3 of 3 years available");
+  await text(host, "3 / 3 dated");
   const input = host.getByLabel("Year for Roon 002");
   await input.fill("2010");
-  await tab("Override");
+  await tab("Correct");
   await text(host, "Roon 002 · Saved 2010");
   await tab("Playlists");
-  await action("Draw from packs");
   await pop.uncheck();
-  await action("Save");
-  await text(host, "Playlist choices saved.");
+  await action("Save playlists");
+  await text(host, "Playlists saved.");
   await host.reload();
   await pop.waitFor();
   assert(!(await pop.isChecked()));
   await pop.check();
-  await action("Draw from both");
-  await action("Save");
-  await text(host, "3 synced · 3 with years");
+  await action("Save playlists");
+  await group
+    .getByText(/3 synced · 0 missing years/)
+    .first()
+    .waitFor();
   await host.setViewportSize({ width: 1280, height: 800 });
   await shot(host, "playlist-desktop");
   await action("Review years");
@@ -167,9 +192,13 @@ try {
   await host.locator("article.libRow").first().waitFor();
   assert.equal(await host.locator("article.libRow").count(), 3);
   await tab("Playlists");
-  await action("Draw from playlists");
-  await action("Save");
-  await text(host, "Playlist choices saved.");
+  await tab("Game selection");
+  await host
+    .getByRole("group", { name: "Library defaults" })
+    .getByRole("button", { name: "Playlists" })
+    .click();
+  await tab("Save selection");
+  await text(host, "Selection saved.");
   await host.setViewportSize({ width: 375, height: 740 });
   await host.goto(url);
   await tab("Card player");

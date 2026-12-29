@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { check, plain } from "./util.mjs";
 import { Playlists } from "./playlists.mjs";
 import { localYears } from "./playlist-years.mjs";
@@ -264,6 +265,13 @@ export class Library {
           count,
         }),
       ),
+      inPlay: this.decks
+        .filter(
+          (d) =>
+            this.room.settings.gameSources?.includes(d.id) ??
+            this.playlists.saved.mode !== "playlists",
+        )
+        .map((d) => d.id),
       selected: this.decks.map((d) => d.id),
       version: this.packVersion,
       online: this.cards.online,
@@ -423,17 +431,21 @@ export class Library {
   hasYear(key) {
     return validYear(this.date(key)?.year);
   }
-  saveYear({ key, version, year, remove }) {
+  validateYear({ key, version, year, remove }) {
     const row = this.row(key);
     check(
       row.version === version,
       "This card has changed. Check the year again.",
       409,
     );
+    if (remove !== true) check(validYear(year), "Enter a four-digit year.");
+  }
+  saveYear(body) {
+    this.validateYear(body);
+    const { key, year, remove } = body;
     const next = { ...this.years };
     if (remove === true) delete next[key];
     else {
-      check(validYear(year), "Enter a four-digit year.");
       next[key] = { year, verified: true, source: "Host" };
     }
     this.room.store.save("years", next);
@@ -626,6 +638,7 @@ export class Library {
     const j = this.job;
     return j
       ? {
+          id: (j.jobId ??= randomUUID()),
           running: j.running,
           done: j.done,
           total: j.keys.length,
@@ -636,6 +649,29 @@ export class Library {
           ...(j.scope === "playlists" ? this.playlists.progress(j) : {}),
         }
       : null;
+  }
+  control(id, resume) {
+    const j = this.job;
+    check(
+      j && id && id === j.jobId && (resume ? j.paused : j.running),
+      "The job changed. Check its status again.",
+      409,
+    );
+    if (!resume) return this.pause();
+    if (j.scope !== "playlists")
+      return this.start({ deck: j.deck, scope: j.scope });
+    check(
+      j.profile === this.room.profile,
+      "Switch back to the original Roon profile to resume.",
+      409,
+    );
+    return this.playlists.sync({
+      version: this.playlists.saved.version,
+      yearsOnly: j.phase !== "tracks",
+      albumList: j.albumList,
+      online: j.online,
+      apple: j.apple,
+    });
   }
   start({ deck = "", scope = "remaining" }) {
     check(!this.job?.running, "A match run is already in progress.", 409);

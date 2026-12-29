@@ -11,18 +11,27 @@ import {
   KeyRound,
   ListFilter,
   LoaderCircle,
-  Pause,
   Search,
   Sparkles,
   Undo2,
   X,
 } from "lucide-react";
-import { api, message, type Room, type Track, type Result } from "./api";
+import {
+  api,
+  message,
+  cardName,
+  type Room,
+  type Track,
+  type Result,
+} from "./api";
 import { Modal, ErrorNote, ChangePin } from "./dialogs";
 import { Mark } from "./art";
 import { Auditions, AuditionBar, Listen } from "./audition";
 import {
   AdminNav,
+  ResultHeading,
+  origins,
+  type Issue,
   GameSelection,
   initialPage,
   pageDetails,
@@ -33,11 +42,14 @@ import {
 import {
   AlbumsPanel,
   PlaylistPanel,
-  PlaylistProgress,
+  useLookup,
+  JobStrip,
   type LibraryJob,
 } from "./playlists";
 import { PackPanel } from "./packs";
+import { DraftProvider, useEdits, useDraft } from "./admin-drafts";
 import "./library.css";
+import "./admin-layout.css";
 
 const labels = {
   all: "All cards",
@@ -81,7 +93,6 @@ type Snapshot = {
 };
 type Choice = Recording & { index?: number; token?: string };
 type Notice = { text: string; undo?: Card; error?: boolean };
-const cardName = (c: Card) => c.deck + " " + String(c.number).padStart(3, "0");
 const tidy = (s: string) =>
   s
     .normalize("NFD")
@@ -125,6 +136,9 @@ function playChoice(card: Card, option?: Choice) {
   };
 }
 function MatchRow({
+  origin,
+  index,
+  select,
   card,
   showAll,
   open,
@@ -133,12 +147,14 @@ function MatchRow({
 }: {
   card: Card;
   showAll: boolean;
+  origin: string;
+  index: number;
+  select: (index: number) => void;
   open: () => void;
   save: (index: number) => void;
   pending: boolean;
 }) {
-  const [index, select] = useState(0);
-  const [expanded, expand] = useState(false);
+  const [expanded, expand] = useState(!!index);
   const [comparing, compare] = useState(false);
   const name = cardName(card);
   const suggestions = card.status === "review" ? card.suggestions : [];
@@ -149,6 +165,12 @@ function MatchRow({
     <article
       aria-label={name}
       className={"libRow" + (selected ? " libReviewRow" : "")}
+      data-equal={
+        !list &&
+        !!card.source &&
+        card.source.title === (selected ?? card.target)?.title &&
+        card.source.artist === (selected ?? card.target)?.artist
+      }
     >
       <div className="libNumber">
         <small>{card.deck}</small>
@@ -164,6 +186,7 @@ function MatchRow({
               : "Waiting for lookup"
           }
         />
+        <span className="origin">{origin}</span>
       </div>
       <div className="libRecording">
         <small>{selected ? "Suggestions" : "Roon recording"}</small>
@@ -283,6 +306,11 @@ function MatchRow({
             )}
             {action}
           </button>
+          {index > 0 && (
+            <button type="button" className="textBtn" onClick={() => select(0)}>
+              Discard
+            </button>
+          )}
           <button
             type="button"
             className="libSearch"
@@ -308,6 +336,7 @@ function MatchRow({
   );
 }
 function Review({
+  repair,
   card,
   close,
   saved,
@@ -315,6 +344,7 @@ function Review({
   card: Card;
   close: () => void;
   saved: (s: string) => void;
+  repair?: Repair;
 }) {
   const [query, setQuery] = useState(
     card.query ||
@@ -389,7 +419,7 @@ function Review({
       setBusy("");
     }
   }
-  async function save(remove = false) {
+  async function save(remove = false, resolve = false) {
     if (busy) return;
     setBusy("save");
     setError("");
@@ -403,6 +433,7 @@ function Review({
         keep: choice === card.target && !!choice,
         performer: artist.trim(),
       });
+      if (resolve) await repair?.resolve();
       saved(
         cardName(card) +
           (remove ? " · Manual link removed" : " · Saved for future scans"),
@@ -420,6 +451,11 @@ function Review({
       focusInput={card.status === "review"}
     >
       <div className="libReview">
+        {repair && (
+          <button className="textBtn" onClick={repair.back}>
+            ← Back to flags
+          </button>
+        )}
         <AuditionBar />
         <div className="libSource">
           <small>Printed card</small>
@@ -533,6 +569,24 @@ function Review({
               <Check size={18} />
               Save match
             </button>
+            {repair && (
+              <>
+                <small>
+                  Save {choice.title} · {artist} and{" "}
+                  {repair.issue.kind === "held"
+                    ? "make this recording eligible again."
+                    : "close this flag."}
+                </small>
+                <button
+                  className="soft"
+                  type="button"
+                  disabled={!!busy || !artist.trim()}
+                  onClick={() => save(false, true)}
+                >
+                  Save &amp; resolve
+                </button>
+              </>
+            )}
             <small>Changes the next scan. Music keeps playing.</small>
           </div>
         ) : (
@@ -575,36 +629,113 @@ function Review({
   );
 }
 
+type YearDraft = { row: Card; value: string };
+async function saveDate({ row, value }: YearDraft, remove = false) {
+  const change = {
+    key: row.key,
+    version: row.version,
+    year: Number(value),
+    remove,
+  };
+  const { confirmation } = await api<{
+    confirmation?: { round: string; team: string; year: number };
+  }>("year-save", change);
+  if (confirmation) {
+    if (
+      !window.confirm(
+        "Rescore " +
+          confirmation.team +
+          "’s last Timeline turn, " +
+          cardName(row) +
+          "? Changing " +
+          confirmation.year +
+          " to " +
+          value +
+          " will recheck the placement and can change the score or winner.",
+      )
+    )
+      return false;
+    await api("year-save", { ...change, confirmRound: confirmation.round });
+  }
+  return true;
+}
+function useYearDrafts(reload: () => void) {
+  const [drafts, set] = useState<Map<string, YearDraft>>(new Map());
+  const clear = (key: string) =>
+    set((prev) => {
+      const next = new Map(prev);
+      next.delete(key);
+      return next;
+    });
+  function edit(row: Card, value: string) {
+    if (value === String(row.date?.year ?? "")) return clear(row.key);
+    set((prev) =>
+      new Map(prev).set(row.key, { row: prev.get(row.key)?.row ?? row, value }),
+    );
+  }
+  async function save() {
+    for (const [key, d] of drafts) {
+      if (!(await saveDate(d))) return false;
+      clear(key);
+      reload();
+    }
+    return true;
+  }
+  const discard = () => set(new Map());
+  useDraft("years", !!drafts.size, save, discard);
+  return { drafts, edit, clear, discard, save };
+}
+type Dates = ReturnType<typeof useYearDrafts>;
+type Repair = { issue: Issue; back: () => void; resolve: () => Promise<void> };
 function YearRow({
   row,
   saved,
+  dates,
+  repair,
+  focus,
+  origin,
 }: {
   row: Card;
   saved: (msg: string, error?: boolean) => void;
+  dates: Dates;
+  repair?: Repair;
+  focus: boolean;
+  origin: string;
 }) {
-  const [value, setValue] = useState(String(row.date?.year ?? ""));
+  const draft = dates.drafts.get(row.key);
+  const value = draft?.value ?? String(row.date?.year ?? "");
+  const setValue = (v: string) => dates.edit(row, v);
   const [busy, setBusy] = useState(false);
   const name = cardName(row),
     verified = row.date?.verified;
   const suggestion = row.proposed || row.date;
-  async function submit(remove = false) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (focus && ref.current) {
+      ref.current.focus({ preventScroll: true });
+      ref.current.scrollIntoView({ block: "center" });
+    }
+  }, [focus]);
+  async function submit(remove = false, resolve = false) {
+    if (busy) return;
     setBusy(true);
     try {
-      await api("year-save", {
-        key: row.key,
-        version: row.version,
-        year: Number(value),
-        remove,
-      });
+      if (!(await saveDate(draft ?? { row, value }, remove))) return;
+      dates.clear(row.key);
       saved(name + (remove ? " · Restored suggestion" : " · Saved " + value));
+      if (resolve) await repair?.resolve();
     } catch (e) {
       saved(message(e), true);
+    } finally {
       setBusy(false);
     }
   }
   return (
     <article className="yearRow" aria-label={name}>
-      <strong>{name}</strong>
+      <strong>
+        {name}
+        <small className="origin">{origin}</small>
+      </strong>
       <Song track={row.source || row.target} empty="No song details yet" />
       <div className="yearMatch">
         <strong>
@@ -642,6 +773,7 @@ function YearRow({
         }}
       >
         <input
+          ref={ref}
           aria-label={"Year for " + name}
           required
           inputMode="numeric"
@@ -663,8 +795,29 @@ function YearRow({
             ? verified
               ? "Saved"
               : "Approve"
-            : "Override"}
+            : row.date
+              ? "Correct"
+              : "Add year"}
         </button>
+        {repair && (
+          <button
+            type="button"
+            className="soft"
+            disabled={busy || !/^\d{4}$/.test(value)}
+            onClick={() => submit(false, true)}
+          >
+            Save &amp; resolve
+          </button>
+        )}
+        {draft && (
+          <button
+            type="button"
+            className="textBtn"
+            onClick={() => dates.clear(row.key)}
+          >
+            Discard
+          </button>
+        )}
         {verified && (
           <button
             type="button"
@@ -683,19 +836,43 @@ function YearRow({
 }
 
 function YearPanel({
+  dates,
+  decks,
+  repair,
+  look,
+  view,
   initialQuery = "",
   rows,
   deck,
   reload,
 }: {
   initialQuery?: string;
+  dates: Dates;
+  decks: Snapshot["decks"];
+  repair?: Repair;
+  look: (album: boolean) => void;
+  view: {
+    current: Map<
+      string,
+      { query: string; page: number; filter: string; scroll: number }
+    >;
+  };
   rows: Card[];
   deck: string;
   reload: () => void;
 }) {
-  const [query, search] = useState(initialQuery),
-    [page, setPage] = useState(0);
-  const [filter, setFilter] = useState("All");
+  const last = initialQuery ? undefined : view.current.get(deck);
+  const [query, search] = useState(last?.query ?? ""),
+    [page, setPage] = useState(last?.page ?? 0);
+  const [filter, setFilter] = useState(last?.filter ?? "All");
+  const [change, turn] = useState(0);
+  useEffect(() => {
+    if (!initialQuery)
+      view.current.set(deck, { query, page, filter, scroll: window.scrollY });
+  }, [query, page, filter, deck, initialQuery]);
+  useEffect(() => {
+    if (last?.scroll) window.scrollTo(0, last.scroll);
+  }, []);
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const status = (r: Card) =>
@@ -707,27 +884,28 @@ function YearPanel({
           ? "Needs review"
           : "Suggested";
   const labels = ["All", "Needs review", "Missing", "Suggested", "Approved"];
-  const chosen = rows.filter(
-    (r) =>
-      (filter === "All" || status(r) === filter) &&
-      (query && query === initialQuery
-        ? cardName(r) === initialQuery
-        : tidy(query)
-            .split(" ")
-            .every(
-              (q) =>
-                tidy(
-                  [
-                    cardName(r),
-                    r.source?.title,
-                    r.source?.artist,
-                    r.target?.title,
-                    r.target?.artist,
-                    r.date?.year,
-                    r.date?.source,
-                  ].join(" "),
-                ).includes(q) || String(r.number) === q,
-            )),
+  const chosen = rows.filter((r) =>
+    repair
+      ? r.key === repair.issue.key
+      : (filter === "All" || status(r) === filter) &&
+        (query && query === initialQuery
+          ? cardName(r) === initialQuery
+          : tidy(query)
+              .split(" ")
+              .every(
+                (q) =>
+                  tidy(
+                    [
+                      cardName(r),
+                      r.source?.title,
+                      r.source?.artist,
+                      r.target?.title,
+                      r.target?.artist,
+                      r.date?.year,
+                      r.date?.source,
+                    ].join(" "),
+                  ).includes(q) || String(r.number) === q,
+              )),
   );
   const current = Math.min(
       page,
@@ -757,78 +935,94 @@ function YearPanel({
   return (
     <>
       <section className="libProgress yearProgress">
-        <div>
-          <h2>
-            {rows.filter((r) => r.date).length} of {rows.length} years available
-          </h2>
-          <p>
-            Match by track ID, then by title and performer. Check estimates and
-            conflicting dates against the printed card. An approved year always
-            wins.
-          </p>
-          {rows.some((row) => row.date?.source === "Top 2000 (2026)") ? (
-            <small>
-              Year suggestions include the{" "}
-              <a
-                href="https://top2000database.wordpress.com/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Top 2000 database
-              </a>
-              . A single and its album may have different dates.
-            </small>
-          ) : rows.some((row) =>
-              /SongSeeker|Primera|Top 2000/.test(row.date?.source ?? ""),
-            ) ? (
-            <small>
-              Sources include{" "}
-              <a
-                href="https://github.com/andygruber/songseeker-hitster-playlists/blob/main/hitster-nl.csv"
-                target="_blank"
-                rel="noreferrer"
-              >
-                SongSeeker
-              </a>
-              ,{" "}
-              <a
-                href="https://github.com/HugooB/top-2000-analysis"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Top 2000
-              </a>{" "}
-              and Primera’s{" "}
-              <a
-                href="https://www.primera.nl/inspiratie/alle-liedjes-van-hitster-original"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Original
-              </a>{" "}
-              and{" "}
-              <a
-                href="https://www.primera.nl/inspiratie/alle-liedjes-van-hitster-battle-of-the-generations"
-                target="_blank"
-                rel="noreferrer"
-              >
-                Generations
-              </a>{" "}
-              lists when installed.
-            </small>
-          ) : (
-            <small>
-              Changing the last scored card’s year before the next deal also
-              rechecks its placement once. Use Packs → Sync to Roon or Playlists
-              → Sync playlists to look up missing release dates. A reissue may
-              have a later year than the printed card.
-            </small>
-          )}
-        </div>
+        <strong>
+          {rows.filter((r) => r.date).length} / {rows.length} dated
+        </strong>
         <button className="primary" disabled={busy} onClick={run}>
-          <Sparkles size={16} />
-          {busy ? "Matching…" : "Match years"}
+          {busy ? "Matching…" : "Match from saved data"}
         </button>
+        {rows.some((r) => r.lists) && (
+          <>
+            <button className="soft" onClick={() => look(false)}>
+              Find missing years online
+            </button>
+            <button className="soft" onClick={() => look(true)}>
+              Find by album
+            </button>
+          </>
+        )}
+        <details>
+          <summary>About dates</summary>
+          <div>
+            <h2>
+              {rows.filter((r) => r.date).length} of {rows.length} years
+              available
+            </h2>
+            <p>
+              Match by track ID, then by title and performer. Check estimates
+              and conflicting dates against the printed card. An approved year
+              always wins.
+            </p>
+            {rows.some((row) => row.date?.source === "Top 2000 (2026)") ? (
+              <small>
+                Year suggestions include the{" "}
+                <a
+                  href="https://top2000database.wordpress.com/"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Top 2000 database
+                </a>
+                . A single and its album may have different dates.
+              </small>
+            ) : rows.some((row) =>
+                /SongSeeker|Primera|Top 2000/.test(row.date?.source ?? ""),
+              ) ? (
+              <small>
+                Sources include{" "}
+                <a
+                  href="https://github.com/andygruber/songseeker-hitster-playlists/blob/main/hitster-nl.csv"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  SongSeeker
+                </a>
+                ,{" "}
+                <a
+                  href="https://github.com/HugooB/top-2000-analysis"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Top 2000
+                </a>{" "}
+                and Primera’s{" "}
+                <a
+                  href="https://www.primera.nl/inspiratie/alle-liedjes-van-hitster-original"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Original
+                </a>{" "}
+                and{" "}
+                <a
+                  href="https://www.primera.nl/inspiratie/alle-liedjes-van-hitster-battle-of-the-generations"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Generations
+                </a>{" "}
+                lists when installed.
+              </small>
+            ) : (
+              <small>
+                Changing the last scored card’s year before the next deal also
+                rechecks its placement once. Use Packs or Playlists to look up
+                missing release dates. A reissue may have a later year than the
+                printed card.
+              </small>
+            )}
+          </div>
+        </details>
       </section>
       {notice && (
         <div className="libNotice" role="status">
@@ -870,6 +1064,12 @@ function YearPanel({
             />
           </div>
         </div>
+        <ResultHeading
+          start={start}
+          count={chosen.length}
+          size={pageSize}
+          change={change}
+        />
         {!chosen.length && (
           <p className="libMessage">No years match these filters.</p>
         )}
@@ -877,6 +1077,10 @@ function YearPanel({
           <YearRow
             key={row.key + ":" + row.version}
             row={row}
+            dates={dates}
+            repair={repair}
+            focus={!!repair}
+            origin={origins(row, decks)}
             saved={(msg) => {
               setNotice(msg);
               reload();
@@ -899,7 +1103,10 @@ function YearPanel({
             className="iconBtn"
             aria-label="Previous page"
             disabled={!current}
-            onClick={() => setPage(current - 1)}
+            onClick={() => {
+              setPage(current - 1);
+              turn((x) => x + 1);
+            }}
           >
             <ChevronLeft size={17} />
           </button>
@@ -907,7 +1114,10 @@ function YearPanel({
             className="iconBtn"
             aria-label="Next page"
             disabled={start + pageSize >= chosen.length}
-            onClick={() => setPage(current + 1)}
+            onClick={() => {
+              setPage(current + 1);
+              turn((x) => x + 1);
+            }}
           >
             <ChevronRight size={17} />
           </button>
@@ -920,17 +1130,20 @@ function YearPanel({
 type LibraryProps = { room: Room; back?: () => void };
 export function CardLibraryPage(props: LibraryProps) {
   return (
-    <Auditions room={props.room}>
-      <LibraryContent {...props} />
-    </Auditions>
+    <DraftProvider>
+      <Auditions room={props.room}>
+        <LibraryContent {...props} />
+      </Auditions>
+    </DraftProvider>
   );
 }
 function LibraryContent({ room, back }: LibraryProps) {
+  const [snapshot, setSnapshot] = useState<Snapshot>();
+  const { leave } = useEdits();
   function returnToRoom(e: React.MouseEvent<HTMLAnchorElement>) {
-    if (back) {
-      e.preventDefault();
-      back();
-    }
+    if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    leave(() => (back ? back() : window.location.assign("/")));
   }
   const [section, showSection] = useState<AdminPage>(() =>
     room.onDevice ? "recordings" : initialPage(),
@@ -944,23 +1157,42 @@ function LibraryContent({ room, back }: LibraryProps) {
   const [visitedLists, visitLists] = useState(playlists),
     [visitedPacks, visitPacks] = useState(packs),
     [visitedSelection, visitSelection] = useState(selection);
-  const [initialQuery, focusYear] = useState("");
   const review = useFlags(!room.onDevice, room.mappingVersion);
+  const [issue, inspect] = useState<Issue>(),
+    [target, toList] = useState<string>();
+  const lookup = useLookup(),
+    [returnDeck, fromYears] = useState<string>();
+  const yearViews = useRef(
+    new Map<
+      string,
+      { query: string; page: number; filter: string; scroll: number }
+    >(),
+  );
+  const flagPosition = useRef(0);
   const [, , , description] = pageDetails(section);
-  function go(next: AdminPage) {
-    showSection(next);
+  function go(next: AdminPage, list?: string, flag?: Issue) {
+    if (years && !issue) {
+      const view = yearViews.current.get(deck);
+      if (view) view.scroll = window.scrollY;
+    }
+    if (section === "flags") flagPosition.current = window.scrollY;
     if (next === "packs") visitPacks(true);
     if (next === "playlists") visitLists(true);
     if (next === "selection") visitSelection(true);
     if (next === "flags") review.reload();
-    focusYear("");
-    if (!room.onDevice)
-      window.history.replaceState(
-        null,
-        "",
+    if (!years || !["albums", "playlists"].includes(next)) fromYears(undefined);
+    else fromYears(deck);
+    showSection(next);
+    toList(list);
+    inspect(flag);
+    setCard(undefined);
+    if (!room.onDevice) {
+      const path =
         "/?admin=1&panel=matches" +
-          (next === "recordings" ? "" : "&" + next + "=1"),
-      );
+        (next === "recordings" ? "" : "&" + next + "=1");
+      if (flag) window.history.pushState({ issue: flag.id }, "", path);
+      else window.history.replaceState(null, "", path);
+    }
     window.scrollTo(0, 0);
   }
   function reviewYears(id: string) {
@@ -968,8 +1200,49 @@ function LibraryContent({ room, back }: LibraryProps) {
     go("years");
     setPage(0);
   }
+  function openFlag(flag: Issue) {
+    const row = snapshot?.rows.find((r) => r.key === flag.key);
+    if (!row) return;
+    go(flag.kind === "year" ? "years" : "recordings", undefined, flag);
+    if (flag.kind === "year") setDeck(row.lists?.[0] ?? row.deck);
+    else setCard(row);
+  }
+  useEffect(() => {
+    function navigate(e: PopStateEvent) {
+      if (e.state?.issue) {
+        const flag = review.flags.find((x) => x.id === e.state.issue);
+        const row = snapshot?.rows.find((r) => r.key === flag?.key);
+        if (flag && row) {
+          inspect(flag);
+          showSection(flag.kind === "year" ? "years" : "recordings");
+          if (flag.kind === "year") setDeck(row.lists?.[0] ?? row.deck);
+          else setCard(row);
+          return;
+        }
+      }
+      setCard(undefined);
+      inspect(undefined);
+      showSection("flags");
+      review.reload();
+    }
+    window.addEventListener("popstate", navigate);
+    return () => window.removeEventListener("popstate", navigate);
+  }, [snapshot, review.flags]);
+  useEffect(() => {
+    if (section === "flags") window.scrollTo(0, flagPosition.current);
+  }, [section]);
+  const repair: Repair | undefined = issue
+    ? {
+        issue,
+        back: () => window.history.back(),
+        resolve: async () => {
+          await review.resolve(issue, "repair");
+          window.history.back();
+        },
+      }
+    : undefined;
   const [changingPin, setChangingPin] = useState(false);
-  const [snapshot, setSnapshot] = useState<Snapshot>();
+
   const [deck, setDeck] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
@@ -978,13 +1251,16 @@ function LibraryContent({ room, back }: LibraryProps) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState<Notice>();
   const [pending, setPending] = useState(new Set<string>());
+  const [choices, chooseTrack] = useState<
+    Map<string, { index: number; row: Card }>
+  >(new Map());
   const [showAll, setShowAll] = useState(true);
   const since = useRef<number | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [card, setCard] = useState<Card>();
   const [scope, setScope] = useState("remaining");
   useEffect(() => {
-    if (!notice || notice.error) return;
+    if (!notice || notice.error || notice.undo) return;
     const timer = window.setTimeout(() => setNotice(undefined), 8000);
     return () => window.clearTimeout(timer);
   }, [notice]);
@@ -1033,8 +1309,8 @@ function LibraryContent({ room, back }: LibraryProps) {
     return () => window.clearTimeout(timer);
   }, [room.mappingVersion]);
   async function applyChoice(row: Card, index?: number) {
-    if (pending.has(row.key)) return;
-    if (index !== undefined && !row.suggestions[index]) return;
+    if (pending.has(row.key)) return false;
+    if (index !== undefined && !row.suggestions[index]) return false;
     setPending((prev) => new Set(prev).add(row.key));
     try {
       const { row: saved } = await api<{ row: Card }>("match-save", {
@@ -1042,6 +1318,11 @@ function LibraryContent({ room, back }: LibraryProps) {
         version: row.version,
         index,
         remove: index === undefined,
+      });
+      chooseTrack((prev) => {
+        const next = new Map(prev);
+        next.delete(row.key);
+        return next;
       });
       setSnapshot(
         (prev) =>
@@ -1062,9 +1343,11 @@ function LibraryContent({ room, back }: LibraryProps) {
               : " · Approved"),
         undo: index === undefined ? undefined : saved,
       });
+      return true;
     } catch (e) {
       setNotice({ text: cardName(row) + " · " + message(e), error: true });
       reload((n) => n + 1);
+      return false;
     } finally {
       setPending((prev) => {
         const next = new Set(prev);
@@ -1073,15 +1356,51 @@ function LibraryContent({ room, back }: LibraryProps) {
       });
     }
   }
-  const job = snapshot?.job;
+  useDraft(
+    "recordings",
+    choices.size > 0,
+    async () => {
+      for (const { row, index } of choices.values())
+        if (!(await applyChoice(row, index))) return false;
+      return true;
+    },
+    () => chooseTrack(new Map()),
+  );
+  const [job, setJob] = useState<LibraryJob | null>(null),
+    [jobError, jobWarn] = useState("");
+  const [change, turn] = useState(0);
+  const dates = useYearDrafts(() => reload((n) => n + 1));
+  useEffect(() => {
+    if (room.onDevice) return;
+    let here = true,
+      timer: number;
+    async function loadJob() {
+      let delay = 12000;
+      try {
+        const result = await api<{ job: LibraryJob | null }>("library-status");
+        if (!here) return;
+        setJob(result.job);
+        jobWarn("");
+        if (result.job?.running) delay = 1500;
+      } catch (e) {
+        if (here) jobWarn(message(e));
+      }
+      if (here) timer = window.setTimeout(loadJob, delay);
+    }
+    loadJob();
+    return () => {
+      here = false;
+      clearTimeout(timer);
+    };
+  }, [refresh, room.onDevice, section]);
+
   async function run() {
     if (busy) return;
     setBusy(true);
     setError("");
     setNotice(undefined);
     try {
-      if (job?.running) await api("match-pause");
-      else await api("match-start", { deck, scope });
+      await api("match-start", { deck, scope });
       reload((n) => n + 1);
     } catch (e) {
       setError(message(e));
@@ -1134,6 +1453,14 @@ function LibraryContent({ room, back }: LibraryProps) {
     Math.max(0, Math.ceil(selected.length / pageSize) - 1),
   );
   const start = current * pageSize;
+  const byKey = new Map(
+    dates.drafts.size || choices.size
+      ? snapshot?.rows.map((row) => [row.key, row] as const)
+      : [],
+  );
+  const changed = [...dates.drafts.values(), ...choices.values()].filter(
+    (d) => d.row.version !== byKey.get(d.row.key)?.version,
+  );
   return (
     <div className="libraryPage">
       <div className="libBar">
@@ -1158,10 +1485,81 @@ function LibraryContent({ room, back }: LibraryProps) {
       <main>
         <AdminNav
           page={section}
-          go={go}
+          go={(next) => {
+            if (issue && next === "flags") history.back();
+            else if (next !== section) go(next);
+          }}
           count={review.flags.length}
           device={room.onDevice}
         />
+        {jobError && <ErrorNote text={jobError} />}
+        {changed.map((d) => (
+          <div
+            key={d.row.key + ("value" in d ? "year" : "song")}
+            role="alert"
+            className="taskLine"
+          >
+            {cardName(d.row)} ·{" "}
+            {byKey.has(d.row.key) ? "Source changed" : "No longer enabled"} ·{" "}
+            {"value" in d
+              ? "Draft year " + d.value
+              : d.row.suggestions[d.index]?.title}
+            <button
+              className="textBtn"
+              onClick={() => {
+                "value" in d
+                  ? dates.clear(d.row.key)
+                  : chooseTrack((prev) => {
+                      const next = new Map(prev);
+                      next.delete(d.row.key);
+                      return next;
+                    });
+              }}
+            >
+              Discard
+            </button>
+            {byKey.has(d.row.key) && "value" in d && (
+              <button
+                className="soft"
+                onClick={() => {
+                  const row = byKey.get(d.row.key)!;
+                  dates.clear(row.key);
+                  dates.edit(row, d.value);
+                  reviewYears(row.lists?.[0] ?? row.deck);
+                }}
+              >
+                Review year
+              </button>
+            )}
+          </div>
+        ))}
+        <JobStrip key={job?.id} job={job} reload={() => reload((n) => n + 1)} />
+        {repair && (
+          <div className="taskLine">
+            <button className="soft" onClick={repair.back}>
+              ← Back to flags
+            </button>
+            <span>
+              {repair.issue.note} {repair.issue.year ?? ""} · Saving alone keeps
+              the flag open.
+            </span>
+          </div>
+        )}
+        {returnDeck !== undefined && (
+          <button className="soft" onClick={() => reviewYears(returnDeck)}>
+            ← Back to Card years
+          </button>
+        )}
+        {job &&
+          !job.running &&
+          !job.paused &&
+          job.scope !== "playlists" &&
+          ["recordings", "packs"].includes(section) && (
+            <small role="status">
+              Check complete · {job.deck || "All enabled packs"} · {job.done} /{" "}
+              {job.total}
+            </small>
+          )}
         <div className="libHeading">
           <div>
             <div className="libKicker">
@@ -1171,7 +1569,7 @@ function LibraryContent({ room, back }: LibraryProps) {
             <h1>{pageDetails(section)[2]}</h1>
             <p>{description}</p>
           </div>
-          {!sources && (
+          {!sources && !issue && (
             <label>
               Source
               <select
@@ -1181,7 +1579,7 @@ function LibraryContent({ room, back }: LibraryProps) {
                   setPage(0);
                 }}
               >
-                <option value="">All editions</option>
+                <option value="">All sources</option>
                 {snapshot?.decks.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.playlist ? "Roon" : d.id} · {d.name} ({d.count})
@@ -1194,48 +1592,56 @@ function LibraryContent({ room, back }: LibraryProps) {
         {visitedSelection && (
           <div hidden={!selection}>
             <GameSelection
+              target={target}
               active={selection}
-              refresh={room.mappingVersion}
+              refresh={(room.mappingVersion ?? 0) + refresh}
+              device={room.onDevice}
+              go={(p) => {
+                setDeck("");
+                setFilter("all");
+                setQuery("");
+                setPage(0);
+                go(p);
+              }}
               empty={
-                <div className="packEmpty">
-                  <p>Enable a pack or sync a playlist to get started.</p>
-                  {!room.onDevice && (
+                room.onDevice ? (
+                  <p>Choose sources in Home.</p>
+                ) : (
+                  <div className="taskLine">
                     <button className="soft" onClick={() => go("packs")}>
                       Choose packs
                     </button>
-                  )}
-                </div>
+                    <button className="soft" onClick={() => go("playlists")}>
+                      Import playlists
+                    </button>
+                  </div>
+                )
               }
             />
           </div>
         )}
-        {section === "flags" && (
-          <>
+        {!room.onDevice && (
+          <div hidden={section !== "flags"}>
             <ErrorNote text={error} />
             <FlagInbox
               review={review}
               rows={snapshot?.rows ?? []}
-              open={(key, year) => {
-                const row = snapshot?.rows.find((x) => x.key === key);
-                if (!row) return;
-                if (year) {
-                  reviewYears(row.lists?.[0] ?? row.deck);
-                  focusYear(cardName(row));
-                } else {
-                  go("recordings");
-                  setDeck("");
-                  setFilter("all");
-                  setQuery("");
-                  setCard(row);
-                }
-              }}
+              decks={snapshot?.decks ?? []}
+              open={openFlag}
+              piles={
+                room.game?.rules?.piles ? room.game.rules.pileNames : undefined
+              }
+              round={room.round}
             />
-          </>
+          </div>
         )}
         {albums && (
           <>
             <ErrorNote text={error} />
             <AlbumsPanel
+              go={go}
+              lookup={lookup}
+              target={target}
               job={job}
               rows={snapshot?.rows ?? []}
               reload={() => reload((n) => n + 1)}
@@ -1243,11 +1649,20 @@ function LibraryContent({ room, back }: LibraryProps) {
             />
           </>
         )}
-        {((!years && !sources) || room.audition) && <AuditionBar />}
+
+        {room.audition && section !== "recordings" && <AuditionBar />}
         {(packs || visitedPacks) && (
           <div hidden={!packs}>
             <ErrorNote text={error} />
             <PackPanel
+              active={packs}
+              go={(p, id) => {
+                setDeck(id);
+                setPage(0);
+                setQuery("");
+                setFilter("all");
+                go(p);
+              }}
               rows={snapshot?.rows || []}
               job={job}
               reload={() => {
@@ -1261,6 +1676,9 @@ function LibraryContent({ room, back }: LibraryProps) {
           <div hidden={!playlists}>
             <ErrorNote text={error} />
             <PlaylistPanel
+              go={go}
+              lookup={lookup}
+              target={target}
               active={playlists}
               rows={snapshot?.rows || []}
               job={job}
@@ -1272,17 +1690,6 @@ function LibraryContent({ room, back }: LibraryProps) {
             />
           </div>
         )}
-        {!playlists &&
-          !albums &&
-          job?.scope === "playlists" &&
-          (job.running || job.paused) && (
-            <PlaylistProgress
-              run={job}
-              dated={
-                snapshot?.rows.filter((r) => r.lists && r.date).length ?? 0
-              }
-            />
-          )}
         {sources ? null : snapshot && !snapshot.decks.length ? (
           <section className="packEmpty">
             <h2>Which packs do you own?</h2>
@@ -1290,9 +1697,14 @@ function LibraryContent({ room, back }: LibraryProps) {
             {room.onDevice ? (
               <p>Choose packs in the home room.</p>
             ) : (
-              <button className="primary" onClick={() => go("packs")}>
-                Choose packs
-              </button>
+              <div className="taskLine">
+                <button className="primary" onClick={() => go("packs")}>
+                  Choose packs
+                </button>
+                <button className="soft" onClick={() => go("playlists")}>
+                  Import playlists
+                </button>
+              </div>
             )}
           </section>
         ) : years ? (
@@ -1300,9 +1712,23 @@ function LibraryContent({ room, back }: LibraryProps) {
             <ErrorNote text={error} />
             {snapshot ? (
               <YearPanel
-                initialQuery={initialQuery}
+                initialQuery={issue?.key}
+                dates={dates}
+                decks={snapshot.decks}
+                repair={repair}
+                view={yearViews}
+                look={(album) =>
+                  go(
+                    album ? "albums" : "playlists",
+                    album
+                      ? deck.startsWith("Roon/")
+                        ? deck.slice(5)
+                        : undefined
+                      : "online",
+                  )
+                }
                 rows={rows}
-                key={deck}
+                key={deck + ":" + issue?.id}
                 deck={deck}
                 reload={() => reload((n) => n + 1)}
               />
@@ -1314,46 +1740,17 @@ function LibraryContent({ room, back }: LibraryProps) {
           <>
             {snapshot && (
               <>
-                <section className="libProgress">
-                  <div className="libMeter">
+                <section className="matchTools">
+                  <div>
                     <strong>
-                      {ready} <span>of {counts.all} cards linked</span>
+                      {ready} of {counts.all} cards linked
                     </strong>
-                    <div
-                      className="libRail"
-                      role="progressbar"
-                      aria-valuenow={ready}
-                      aria-valuemax={counts.all}
-                      aria-label="Linked cards"
-                    >
-                      <span
-                        style={{
-                          width: (100 * ready) / Math.max(1, counts.all) + "%",
-                        }}
-                      />
-                    </div>
-                    <small>
-                      {job?.scope === "playlists"
-                        ? "Use Playlists to manage Roon sync."
-                        : job?.running || job?.paused
-                          ? (job.paused ? "Paused" : "Checking") +
-                            " · " +
-                            (job.deck || "All editions") +
-                            " · " +
-                            job.done +
-                            " / " +
-                            job.total +
-                            (job.waiting ? " · " + job.waiting : "")
-                          : job
-                            ? "Check complete · " +
-                              job.done +
-                              " cards processed"
-                            : "Checks run while Roon is idle. Saved choices stay in place."}
-                    </small>
+                    <small> · Search and filters affect viewing only.</small>
                   </div>
-                  {!room.onDevice && !deck.startsWith("Roon/") && (
-                    <div className="libRun">
-                      {!job?.running && (
+                  {!room.onDevice &&
+                    !deck.startsWith("Roon/") &&
+                    !job?.running && (
+                      <div className="libRun">
                         <select
                           aria-label="Which cards to match"
                           value={scope}
@@ -1367,60 +1764,80 @@ function LibraryContent({ room, back }: LibraryProps) {
                             Recheck automatic matches too
                           </option>
                         </select>
-                      )}
-                      <button
-                        className="primary"
-                        disabled={busy || (!job?.running && !eligible)}
-                        onClick={run}
-                      >
-                        {job?.running ? (
-                          <Pause size={17} />
-                        ) : (
-                          <Sparkles size={17} />
-                        )}
-                        {job?.running
-                          ? "Pause matching"
-                          : job?.paused &&
-                              job.deck === deck &&
-                              job.scope === scope
-                            ? "Resume matching"
-                            : deck
-                              ? "Match edition"
-                              : "Match all cards"}
-                      </button>
-                    </div>
-                  )}
+                        <button
+                          className="primary"
+                          disabled={
+                            busy ||
+                            !eligible ||
+                            (job?.paused &&
+                              job.scope === scope &&
+                              job.deck === deck)
+                          }
+                          onClick={run}
+                        >
+                          <Sparkles size={16} />
+                          Check {eligible}{" "}
+                          {scope === "remaining"
+                            ? "unchecked or failed"
+                            : scope === "retry"
+                              ? "unresolved"
+                              : "non-manual"}{" "}
+                          {eligible === 1 ? "card" : "cards"}{" "}
+                          {deck ? "in " + deck : "across all packs"}
+                        </button>
+                      </div>
+                    )}
                 </section>
               </>
             )}
             <ErrorNote text={error} />
-            {notice && (
-              <div
-                role={notice.error ? "alert" : "status"}
-                className="libNotice"
-              >
-                {!notice.error && <CircleCheck size={17} />}
-                <span>{notice.text}</span>
-                {notice.undo && (
-                  <button
-                    className="textBtn"
-                    disabled={pending.has(notice.undo.key)}
-                    onClick={() => applyChoice(notice.undo!)}
+            <div className="speakerStrip">
+              <AuditionBar />
+              <div className="noticeSlot">
+                {notice && (
+                  <div
+                    role={notice.error ? "alert" : "status"}
+                    className="libNotice"
                   >
-                    <Undo2 size={15} /> Undo
-                  </button>
+                    {!notice.error && <CircleCheck size={17} />}
+                    <span>{notice.text}</span>
+                    {notice.undo && (
+                      <button
+                        className="textBtn"
+                        disabled={pending.has(notice.undo.key)}
+                        onClick={() => applyChoice(notice.undo!)}
+                      >
+                        <Undo2 size={15} /> Undo
+                      </button>
+                    )}
+                    <button
+                      aria-label="Dismiss"
+                      className="textBtn"
+                      onClick={() => setNotice(undefined)}
+                    >
+                      <X size={17} />
+                    </button>
+                  </div>
                 )}
-                <button
-                  aria-label="Dismiss"
-                  className="textBtn"
-                  onClick={() => setNotice(undefined)}
-                >
-                  <X size={17} />
-                </button>
               </div>
-            )}
+            </div>
             <section className="libTable">
               <div className="libToolbar">
+                <select
+                  className="phoneFilter"
+                  aria-label="Recording status"
+                  value={filter}
+                  onChange={(e) => {
+                    setFilter(e.target.value as Filter);
+                    setPage(0);
+                  }}
+                >
+                  {(Object.keys(labels) as Filter[]).map((status) => (
+                    <option key={status} value={status}>
+                      {labels[status]} ({counts[status]})
+                    </option>
+                  ))}
+                </select>
                 <div className="libFilters">
                   {(Object.keys(labels) as Filter[]).map((status) => (
                     <button
@@ -1440,7 +1857,7 @@ function LibraryContent({ room, back }: LibraryProps) {
                   <input
                     aria-label="Filter cards"
                     type="search"
-                    placeholder="Number, song or artist"
+                    placeholder="Find a card"
                     value={query}
                     onChange={(e) => {
                       setQuery(e.target.value);
@@ -1459,6 +1876,12 @@ function LibraryContent({ room, back }: LibraryProps) {
                   Show all suggestions
                 </label>
               )}
+              <ResultHeading
+                start={start}
+                count={selected.length}
+                size={pageSize}
+                change={change}
+              />
               <div className="libRow libTitles">
                 <span>Card</span>
                 <span>Expected song</span>
@@ -1490,7 +1913,21 @@ function LibraryContent({ room, back }: LibraryProps) {
               {selected.slice(start, start + pageSize).map((r) => (
                 <MatchRow
                   key={r.key + ":" + r.version}
+                  index={
+                    choices.get(r.key)?.row.version === r.version
+                      ? choices.get(r.key)!.index
+                      : 0
+                  }
+                  select={(index) =>
+                    chooseTrack((prev) => {
+                      const next = new Map(prev);
+                      if (index) next.set(r.key, { row: r, index });
+                      else next.delete(r.key);
+                      return next;
+                    })
+                  }
                   card={r}
+                  origin={origins(r, snapshot?.decks ?? [])}
                   showAll={filter === "review" && showAll}
                   pending={pending.has(r.key)}
                   open={() => setCard(r)}
@@ -1512,7 +1949,10 @@ function LibraryContent({ room, back }: LibraryProps) {
                 <button
                   disabled={!current}
                   aria-label="Previous page"
-                  onClick={() => setPage(current - 1)}
+                  onClick={() => {
+                    setPage(current - 1);
+                    turn((x) => x + 1);
+                  }}
                   className="iconBtn"
                 >
                   <ChevronLeft size={17} />
@@ -1520,7 +1960,10 @@ function LibraryContent({ room, back }: LibraryProps) {
                 <button
                   disabled={start + pageSize >= selected.length}
                   aria-label="Next page"
-                  onClick={() => setPage(current + 1)}
+                  onClick={() => {
+                    setPage(current + 1);
+                    turn((x) => x + 1);
+                  }}
                   className="iconBtn"
                 >
                   <ChevronRight size={17} />
@@ -1536,8 +1979,14 @@ function LibraryContent({ room, back }: LibraryProps) {
       {card && (
         <Review
           card={card}
-          close={() => setCard(undefined)}
+          repair={repair}
+          close={repair?.back ?? (() => setCard(undefined))}
           saved={(s) => {
+            chooseTrack((prev) => {
+              const next = new Map(prev);
+              next.delete(card.key);
+              return next;
+            });
             setNotice({ text: s });
             setCard(undefined);
             reload((n) => n + 1);

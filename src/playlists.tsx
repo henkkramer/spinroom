@@ -1,11 +1,13 @@
 import { usePages, Filters } from "./admin-pages";
 import { useEffect, useRef, useState } from "react";
-import { Check, ListMusic, Pause, RefreshCw, Search, Save } from "lucide-react";
+import { Bulk, SaveBar, reconcile, same, useDraft } from "./admin-drafts";
+import { Check, ListMusic, RefreshCw, Search } from "lucide-react";
 import { api, message, type Track } from "./api";
 import { ErrorNote } from "./dialogs";
 
 type Mode = "packs" | "playlists" | "both";
 type Option = {
+  inPlay: boolean;
   id: string;
   name: string;
   detail?: string;
@@ -25,6 +27,7 @@ type Selection = {
   ambiguous: number;
 };
 export type LibraryJob = {
+  id: string;
   scope: string;
   deck: string;
   phase?: string;
@@ -251,225 +254,285 @@ export function PlaylistProgress({
   );
 }
 
+type DateInfo = { year: number; verified?: boolean; review?: boolean };
 type Props = {
   active?: boolean;
-  rows: { lists?: string[]; date?: { year: number } }[];
+  rows: { lists?: string[]; date?: DateInfo }[];
   job?: LibraryJob | null;
   reload: () => void;
   review: (list: string) => void;
+  lookup: Lookup;
+  go: (target: "selection" | "albums" | "playlists", list?: string) => void;
+  target?: string;
 };
+export function useLookup() {
+  const [online, setOnline] = useState(false),
+    [apple, setApple] = useState(false);
+  return { online, apple, setOnline, setApple };
+}
+type Lookup = ReturnType<typeof useLookup>;
+function LookupForm({
+  lookup,
+  album,
+  disabled,
+}: {
+  lookup: Lookup;
+  album?: boolean;
+  disabled?: boolean;
+}) {
+  const { online, setOnline, apple, setApple } = lookup;
+  return (
+    <div className="lookupOptions">
+      <label>
+        <input
+          type="checkbox"
+          checked={online}
+          disabled={disabled}
+          onChange={(e) => setOnline(e.target.checked)}
+        />{" "}
+        MusicBrainz
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={online && apple}
+          disabled={disabled || !online}
+          onChange={(e) => setApple(e.target.checked)}
+        />{" "}
+        Apple fallback
+      </label>
+      <small>
+        {online
+          ? "Sends " +
+            (album ? "album" : "song or album") +
+            " title and artist to selected services."
+          : "Roon and saved dates only."}
+      </small>
+    </div>
+  );
+}
+function request(
+  lookup: Lookup,
+  data: Selection,
+  yearsOnly = false,
+  albumList?: string,
+) {
+  const online = lookup.online && data.online;
+  return api("playlist-sync", {
+    version: data.version,
+    yearsOnly,
+    albumList,
+    online,
+    apple: online && lookup.apple,
+  });
+}
+export function JobStrip({
+  job,
+  reload,
+}: {
+  job?: LibraryJob | null;
+  reload: () => void;
+}) {
+  const [busy, working] = useState(false),
+    [error, warn] = useState("");
+  if (!job || (!job.running && !job.paused)) return null;
+  const name = job.albumList
+    ? "album lookup"
+    : job.phase === "years"
+      ? "year lookup"
+      : job.scope === "playlists"
+        ? "playlist sync"
+        : job.scope === "sync"
+          ? "pack sync"
+          : "recording check";
+  const source =
+    job.listName ||
+    job.deck ||
+    (job.scope === "playlists" ? "Enabled playlists" : "All enabled packs");
+  const progress =
+    job.phase === "albums"
+      ? [job.albumRows ?? 0, job.albumTotal ?? 0]
+      : [job.done, job.total];
+  const toggle = async () => {
+    working(true);
+    warn("");
+    try {
+      await api(job.paused ? "library-resume" : "library-pause", {
+        id: job.id,
+      });
+    } catch (e) {
+      warn(message(e));
+    } finally {
+      working(false);
+      reload();
+    }
+  };
+  return (
+    <section className="jobStrip">
+      <span role="status">
+        {job.paused ? "Paused · " : ""}
+        {source} · {progress.join(" / ")}
+        {job.entries && job.phase === "tracks"
+          ? " · " + job.position + " / " + job.entries + " tracks"
+          : ""}
+        {job.waiting && " · " + job.waiting}
+        {job.online && " · MusicBrainz" + (job.apple ? " + Apple" : "")}
+      </span>
+      <button type="button" className="soft" disabled={busy} onClick={toggle}>
+        {job.paused ? "Resume " : "Pause "}
+        {name}
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </section>
+  );
+}
 export function PlaylistPanel({
   job,
   rows,
   reload,
   review,
   active = true,
+  lookup,
+  go,
+  target,
 }: Props) {
-  const [data, setData] = useState<Selection>();
-  const [enabled, setEnabled] = useState<string[]>([]);
-  const [mode, setMode] = useState<Mode>("packs");
-  const [online, setOnline] = useState(true);
-  const [apple, setApple] = useState(false);
-  const [messageText, notify] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [query, filter] = useState("");
-  const [only, showOnly] = useState(false);
-
+  const [data, setData] = useState<Selection>(),
+    [enabled, setEnabled] = useState<string[]>([]),
+    [busy, working] = useState(false);
+  const [messageText, notify] = useState(""),
+    [error, warn] = useState(""),
+    [query, filter] = useState(""),
+    [only, showOnly] = useState(false);
   const [sample, preview] = useState<{ id: string; tracks: Track[] }>();
   const run = job?.scope === "playlists" ? job : null;
-  const dirty =
-    data &&
-    (mode !== data.mode ||
-      enabled.length !== data.enabled.length ||
-      enabled.some((id) => !data.enabled.includes(id)));
-  const locked = busy || job?.running;
-  const panel = useRef<HTMLElement>(null);
-  const sourceLocked = busy || (!!job?.running && run?.phase !== "years");
-  function accept(next: Selection) {
+  const dirty = !!data && !same(data.enabled, enabled);
+  const locked = busy || !!job?.running;
+  const saved = data?.enabled ?? [];
+  const canSave = data?.mode !== "playlists" || enabled.length > 0;
+  function accept(next: Selection, preserve = false) {
+    const keys = next.options.map((l) => l.id);
+    if (preserve && dirty) {
+      const removed = data?.options.filter(
+        (l) => enabled.includes(l.id) && !keys.includes(l.id),
+      );
+      if (removed?.length)
+        notify(
+          "No longer available · " + removed.map((l) => l.name).join(", "),
+        );
+      setEnabled(reconcile(saved, enabled, next.enabled, keys));
+    } else setEnabled(next.enabled);
     setData(next);
-    setEnabled(next.enabled);
-    setMode(next.mode);
   }
-  async function load(refresh: boolean) {
-    setBusy(true);
-    setError("");
-    notify("");
-    preview(undefined);
-    try {
-      const current = data ?? (await api<Selection>("playlists"));
-      if (!data) accept(current);
-      if (refresh && (data || !current.syncing))
-        accept(await api<Selection>("playlists", { refresh: true }));
-    } catch (e) {
-      setError(message(e));
-    } finally {
-      setBusy(false);
-    }
-  }
+  const [rev, refresh] = useState(0);
+  const requested = useRef(-1);
   useEffect(() => {
-    void load(!job?.running);
-  }, []);
-  useEffect(() => {
-    if (run?.online !== undefined) setOnline(run.online);
-    if (run?.apple !== undefined) setApple(run.apple);
-  }, [run?.online, run?.apple]);
-  useEffect(() => {
-    if (!run || !data) return;
+    if (!active) return;
     let live = true;
-    api<Selection>("playlists")
-      .then((fresh) => {
-        if (live)
-          setData((prev) => (prev?.version === fresh.version ? fresh : prev));
-      })
-      .catch((e) => {
-        if (live) setError(message(e));
-      });
+    async function load() {
+      working(true);
+      try {
+        const current = await api<Selection>("playlists");
+        if (!live) return;
+        const discover =
+          rev !== requested.current && !current.syncing && !job?.running;
+        if (discover && !data) accept(current);
+        const next = discover
+          ? await api<Selection>("playlists", { refresh: true })
+          : current;
+        if (live) {
+          requested.current = rev;
+          accept(next, true);
+        }
+      } catch (e) {
+        if (live) warn(message(e));
+      } finally {
+        if (live) working(false);
+      }
+    }
+    load();
     return () => {
       live = false;
     };
   }, [
+    active,
+    rev,
     run?.running,
     run?.phase,
     run?.phase === "tracks" ? run.done : 0,
-    data?.version,
   ]);
-  async function submit(
-    action: "save" | "sync" | "pause" | "years",
-    albumList?: string,
-  ) {
-    if (busy || !data) return;
-    setBusy(true);
+  function discard() {
+    setEnabled(saved);
     notify("");
-    setError("");
+    warn("");
+  }
+  async function submit(action: "save" | "sync" | "years") {
+    if (busy || !data || !canSave) return false;
+    working(true);
+    notify("");
+    warn("");
     try {
-      if (action === "pause") {
-        await api("match-pause");
-        return;
-      }
       let next = data;
       if (dirty) {
         next = await api<Selection>("playlist-save", {
           version: data.version,
           enabled,
-          mode,
         });
         accept(next);
-        notify("Playlist choices saved.");
+        notify("Playlists saved.");
       }
-      if (action === "sync" || action === "years") {
-        await api("playlist-sync", {
-          yearsOnly: action === "years",
-          albumList,
-          version: next.version,
-          online: online && next.online,
-          apple: online && next.online && apple,
-        });
-        if (albumList) panel.current?.scrollIntoView({ block: "start" });
+      if (action !== "save") {
+        await request(lookup, next, action === "years");
         notify("");
       }
+      return true;
     } catch (e) {
-      setError(message(e));
+      warn(message(e));
+      return false;
     } finally {
-      setBusy(false);
+      working(false);
       reload();
     }
   }
+  useDraft("playlists", dirty, () => submit("save"), discard);
   async function sampleList(id: string) {
-    if (sample?.id === id) {
-      preview(undefined);
-      return;
-    }
-    setBusy(true);
-    setError("");
+    if (sample?.id === id) return preview(undefined);
+    working(true);
+    warn("");
     try {
       preview({
         id,
         ...(await api<{ tracks: Track[] }>("playlist-preview", { id })),
       });
     } catch (e) {
-      setError(message(e));
+      warn(message(e));
     } finally {
-      setBusy(false);
+      working(false);
     }
   }
-  const sources = new Set<string>();
-  const stats = new Map<string, number>();
-  const songs = rows.filter((r) => r.lists);
-  for (const row of songs)
-    for (const id of row.lists!) {
-      sources.add(id);
-      if (row.date) stats.set(id, (stats.get(id) || 0) + 1);
-    }
-  const selected = new Set(enabled);
-  const visible = (data?.options || [])
+  const stats = yearStats(rows),
+    songs = rows.filter((r) => r.lists),
+    dated = songs.filter((r) => r.date).length;
+  const visible = (data?.options ?? [])
     .filter(
       (l) =>
-        (!only || selected.has(l.id)) &&
+        (!only || enabled.includes(l.id)) &&
         l.name.toLowerCase().includes(query.trim().toLowerCase()),
     )
     .sort((a, b) => a.name.localeCompare(b.name));
-  const { visible: pageRows, pager } = usePages(
-    visible,
-    JSON.stringify([only, query]),
-    24,
-  );
-  const canSave = mode !== "playlists" || enabled.length > 0;
-  const dated = songs.filter((t) => t.date).length;
-  const resume =
-    run?.paused &&
-    !dirty &&
-    run.online === (online && data?.online) &&
-    !!run.apple === (online && apple);
+  const {
+    visible: pageRows,
+    pager,
+    heading,
+  } = usePages(visible, JSON.stringify([only, query]), 24);
   return (
-    <section ref={panel} className="packPanel listPanel">
-      {active && run && <PlaylistProgress run={run} dated={dated} />}
-      <div className="drawSource">
-        <div>
-          <h2>Library defaults</h2>
-          <p>
-            Used for random cards and Timeline starters when Game selection
-            follows library defaults. A custom selection takes priority.
-          </p>
-        </div>
-        <div
-          role="group"
-          aria-label="Random card source"
-          className="styleChoices"
-        >
-          {(["packs", "playlists", "both"] as const).map((key) => (
-            <button
-              key={key}
-              aria-label={"Draw from " + key}
-              disabled={sourceLocked}
-              aria-pressed={mode === key}
-              onClick={() => {
-                setMode(key);
-                notify("");
-              }}
-            >
-              {key === "packs"
-                ? "Packs"
-                : key === "playlists"
-                  ? "Playlists"
-                  : "Both"}
-            </button>
-          ))}
-        </div>
-      </div>
-      {mode === "packs" && enabled.length > 0 && (
-        <p className="sourceNotice">
-          Default draws use <strong>packs only</strong>. Choose Playlists or
-          Both and save to include these songs.
-        </p>
-      )}
-      <div className="packFilter">
+    <section className="packPanel listPanel">
+      <div className="listSearch">
         <label className="packSearch">
-          <Search size={18} />
+          <Search size={16} />
           <input
-            type="search"
-            aria-label="Search Roon playlists"
+            aria-label="Find a playlist"
             placeholder="Find a playlist"
+            type="search"
             value={query}
             onChange={(e) => filter(e.target.value)}
           />
@@ -479,162 +542,111 @@ export function PlaylistPanel({
           aria-pressed={only}
           onClick={() => showOnly(!only)}
         >
-          {only && <Check size={16} />} Enabled only
+          {only && <Check size={16} />}Enabled only
         </button>
         <button
           className="textBtn"
-          disabled={!!locked || !!dirty}
-          onClick={() => load(true)}
+          disabled={locked}
+          onClick={() => {
+            warn("");
+            preview(undefined);
+            refresh((n) => n + 1);
+          }}
         >
-          Refresh list
+          <RefreshCw size={15} />
+          Refresh playlist names
         </button>
+        <small>
+          {saved.length} enabled · {songs.length} unique songs ·{" "}
+          {songs.length - dated} missing years
+        </small>
       </div>
-      <div className="packSummary">
-        <span>
-          {enabled.length} enabled
-          {dirty
-            ? " · Unsaved changes"
-            : run
-              ? ""
-              : " · " + songs.length + " songs · " + dated + " with years"}
-        </span>
-        {dirty && (
-          <button
-            disabled={busy}
-            className="soft"
-            onClick={() => {
-              if (data) accept(data);
-              notify("");
-              setError("");
-            }}
-          >
-            Reset
-          </button>
-        )}
+      {data?.online ? (
+        <LookupForm lookup={lookup} disabled={locked} />
+      ) : (
+        data && (
+          <small>Online lookup is off. Sync uses saved years and Roon.</small>
+        )
+      )}
+      <div className="taskLine">
         <button
-          className="soft"
-          disabled={sourceLocked || !dirty || !canSave}
-          onClick={() => submit("save")}
+          className="primary"
+          disabled={locked || !enabled.length || enabled.length > 100}
+          onClick={() => submit("sync")}
         >
-          <Save size={16} /> Save
+          {dirty ? "Save & sync " : "Sync "}
+          {enabled.length} {enabled.length === 1 ? "playlist" : "playlists"}
         </button>
-        {run?.running ? (
+        {(target === "online" || songs.length > dated) && data?.online && (
           <button
-            className="primary"
-            disabled={busy}
-            onClick={() => submit("pause")}
+            className="soft"
+            disabled={locked || dirty || !lookup.online || !songs.length}
+            onClick={() => submit("years")}
           >
-            <Pause size={16} /> Pause sync
-          </button>
-        ) : (
-          <button
-            className="primary"
-            disabled={!!locked || !enabled.length}
-            onClick={() =>
-              resume && run?.albumList
-                ? submit("years", run.albumList)
-                : submit("sync")
-            }
-          >
-            <RefreshCw size={16} />
-            {dirty
-              ? "Save & sync"
-              : resume
-                ? run?.albumList
-                  ? "Resume album lookup"
-                  : "Resume sync"
-                : "Sync playlists"}
+            Find missing years online
           </button>
         )}
       </div>
-      <div className="listNotes">
-        {songs.length > dated && !dirty && !job?.running && !run?.paused && (
-          <div className="moreYears">
-            <span>{count(songs.length - dated)} without a year</span>
-            <button
-              className="textBtn"
-              type="button"
-              disabled={busy}
-              onClick={() => submit("years")}
-            >
-              Find missing years
-            </button>
-          </div>
-        )}
-        {!canSave ? (
-          <p>Choose at least one playlist or switch to Packs.</p>
-        ) : null}
-        {data?.online ? (
-          <>
-            <label>
-              <input
-                type="checkbox"
-                checked={online}
-                disabled={!!locked}
-                onChange={(e) => setOnline(e.target.checked)}
-              />{" "}
-              Look up missing years on MusicBrainz by song or album and artist.
-            </label>
-            {online && (
-              <label>
-                <input
-                  type="checkbox"
-                  checked={apple}
-                  disabled={!!locked}
-                  onChange={(e) => setApple(e.target.checked)}
-                />{" "}
-                Also search Apple’s iTunes catalogue when MusicBrainz is busy or
-                has no match.
-              </label>
-            )}
-          </>
-        ) : data ? (
-          <p>Online lookup is off. Sync uses saved years and Roon metadata.</p>
-        ) : null}
-        {!run?.running && (
-          <p>
-            Sync waits for all Roon zones to stop playing. Disabled lists keep
-            their songs and years.
-          </p>
-        )}
-        {songs.length > dated && !dirty && (
-          <p>
-            Use <strong>Find by album</strong> on a playlist to fill missing
-            years. Check suggestions for singles released before the album.
-            {online &&
-              data?.online &&
-              " This sends album titles and artists to the selected services."}
-          </p>
-        )}
-        {!run && !dirty && !!enabled.length && !songs.length && data && (
-          <p role="status">
-            No playlist cards saved yet. Tap Sync playlists to start.
-          </p>
-        )}
-        {job?.running && !run && (
-          <p>Wait for matching to finish or pause it in Recordings.</p>
-        )}
-        {messageText && <p role="status">{messageText}</p>}
-        {data?.ambiguous ? (
-          <p>
-            {data.ambiguous} identical playlist names hidden. Rename them in
-            Roon, then refresh.
-          </p>
-        ) : null}
-        <ErrorNote text={error} />
-      </div>
-      {busy && !data?.loaded && <p>Reading playlists…</p>}
-      {data && !busy && !visible.length && !error && (
-        <p className="packEmpty">
-          {data.options.length
-            ? "No playlists match these filters."
-            : "No playlists found. Check your Roon profile and refresh the list."}
+      {target === "online" && (
+        <p>
+          Enable MusicBrainz above to check missing dates across all{" "}
+          {saved.length} enabled playlists. This skips track import.
         </p>
       )}
+      {active && run && !run.albumList && (
+        <details open={run.running} className="runDetails">
+          <summary>
+            {run.running
+              ? "Sync progress"
+              : run.paused
+                ? "Sync paused"
+                : "Last sync"}{" "}
+            · {run.done} / {run.total}
+            {run.problem ? " · Check issues" : ""}
+          </summary>
+          <PlaylistProgress run={run} dated={dated} />
+        </details>
+      )}
+      {!canSave && (
+        <p role="alert">
+          Enable a playlist or change the default in Selection.
+        </p>
+      )}
+      {enabled.length > 100 && <p role="alert">Choose up to 100 playlists.</p>}
+      {messageText && <p role="status">{messageText}</p>}
+      {!!data?.ambiguous && (
+        <p>
+          {data.ambiguous} identical playlist names hidden. Rename them in Roon,
+          then refresh.
+        </p>
+      )}
+      <ErrorNote text={error} />
+      {busy && !data?.loaded && <p>Reading playlists…</p>}
+      {data && !visible.length && (
+        <p>
+          {data.options.length
+            ? "No playlists match these filters."
+            : "No playlists found. Check your Roon profile and refresh the names."}
+        </p>
+      )}
+      <Bulk
+        total={visible.length}
+        size={24}
+        disabled={locked}
+        change={(on) => {
+          const ids = new Set(enabled);
+          for (const l of visible) on ? ids.add(l.id) : ids.delete(l.id);
+          setEnabled([...ids]);
+          notify("");
+        }}
+      />
+      {heading}
       <div className="packGrid">
         {pageRows.map((l) => {
-          const on = selected.has(l.id),
-            deck = "Roon/" + l.id;
+          const on = enabled.includes(l.id),
+            deck = "Roon/" + l.id,
+            s = stats.get(deck);
+          const inPlay = l.inPlay && !!l.count;
           return (
             <article className={"listTile" + (on ? " enabled" : "")} key={l.id}>
               <label className={"packOption" + (on ? " enabled" : "")}>
@@ -642,7 +654,7 @@ export function PlaylistPanel({
                   type="checkbox"
                   aria-label={l.name}
                   checked={on}
-                  disabled={!!locked}
+                  disabled={locked}
                   onChange={() => {
                     notify("");
                     setEnabled(
@@ -654,23 +666,27 @@ export function PlaylistPanel({
                 />
                 <span>
                   <strong>{l.name}</strong>
-                  {l.detail && <small>{l.detail}</small>}
                   <small>
-                    {l.synced
-                      ? l.count +
-                        " synced" +
-                        (data?.enabled.includes(l.id)
-                          ? " · " + (stats.get(deck) || 0) + " with years"
-                          : "")
-                      : run?.running && run.listName === l.name
-                        ? run.waiting
-                          ? "Waiting to sync"
-                          : count(run.read ?? 0) + " tracks read"
-                        : "Not synced yet"}
+                    {on ? "Enabled for sync" : "Sync disabled"}
+                    {on !== saved.includes(l.id) ? " (draft)" : ""} ·{" "}
+                    {l.synced ? l.count + " synced" : "Not synced yet"}
+                    {s ? " · " + s.missing + " missing years" : ""}
                   </small>
-                  {l.skipped ? (
+                  {l.synced && (
+                    <small>
+                      {inPlay
+                        ? "In this game"
+                        : !saved.includes(l.id)
+                          ? "Excluded · Enable for sync and save"
+                          : !l.count
+                            ? "Excluded · No tracks"
+                            : "Excluded by Selection"}
+                    </small>
+                  )}
+                  {l.detail && !l.synced && <small>{l.detail}</small>}
+                  {!!l.skipped && (
                     <small>{l.skipped} unavailable entries skipped</small>
-                  ) : null}
+                  )}
                   {l.unavailable && (
                     <small>Unavailable in this Roon profile</small>
                   )}
@@ -679,28 +695,35 @@ export function PlaylistPanel({
               <div className="listActions">
                 {data?.loaded && !l.unavailable && (
                   <button
-                    disabled={!!locked}
+                    disabled={locked}
                     className="textBtn"
                     aria-expanded={sample?.id === l.id}
                     onClick={() => sampleList(l.id)}
                   >
-                    <ListMusic size={17} />
-                    {sample?.id === l.id ? "Hide tracks" : "Show tracks"}
+                    <ListMusic size={15} />
+                    {sample?.id === l.id ? "Hide tracks" : "First 5 tracks"}
                   </button>
                 )}
-                {on && sources.has(deck) && (
+                {s && (
                   <button className="textBtn" onClick={() => review(deck)}>
                     Review years
                   </button>
                 )}
-                {on && !dirty && (l.count ?? 0) > (stats.get(deck) || 0) && (
+                {!!s?.missing && (
                   <button
                     className="textBtn"
-                    disabled={!!locked}
                     aria-label={"Find by album for " + l.name}
-                    onClick={() => submit("years", l.id)}
+                    onClick={() => go("albums", l.id)}
                   >
                     Find by album
+                  </button>
+                )}
+                {s && !inPlay && (
+                  <button
+                    className="textBtn"
+                    onClick={() => go("selection", l.name)}
+                  >
+                    Use in this game
                   </button>
                 )}
               </div>
@@ -721,16 +744,67 @@ export function PlaylistPanel({
         })}
       </div>
       {pager}
+      <details className="syncHelp">
+        <summary>How sync works</summary>Refresh reads names from the current
+        Roon profile. Sync imports enabled playlists when all zones are idle.
+        Disabled playlists retain their songs and dates. Use Selection for game
+        draws. Check album dates for reissues.
+      </details>
+      <SaveBar
+        saved={saved.length}
+        total={enabled.length}
+        dirty={dirty}
+        busy={busy}
+        disabled={!!job?.running || !canSave || enabled.length > 100}
+        save={() => submit("save")}
+        discard={discard}
+        label="Save playlists"
+      />
     </section>
   );
 }
-
-export function AlbumsPanel({ job, rows, reload, review }: Props) {
+function yearStats(rows: Props["rows"]) {
+  const stats = new Map<
+    string,
+    {
+      count: number;
+      missing: number;
+      suggested: number;
+      review: number;
+      approved: number;
+    }
+  >();
+  for (const r of rows)
+    for (const id of r.lists ?? []) {
+      const v = stats.get(id) ?? {
+        count: 0,
+        missing: 0,
+        suggested: 0,
+        review: 0,
+        approved: 0,
+      };
+      v.count++;
+      if (!r.date) v.missing++;
+      else if (r.date.verified) v.approved++;
+      else if (r.date.review) v.review++;
+      else v.suggested++;
+      stats.set(id, v);
+    }
+  return stats;
+}
+export function AlbumsPanel({
+  job,
+  rows,
+  reload,
+  review,
+  target,
+  lookup,
+  go,
+}: Props) {
   const [lists, update] = useState<Selection>(),
     [tab, choose] = useState("All"),
     [query, search] = useState("");
-  const [online, setOnline] = useState(!!job?.albumList && !!job.online),
-    [apple, setApple] = useState(!!job?.albumList && !!job.apple);
+  const [focus, setFocus] = useState(target);
   const [busy, working] = useState(false),
     [error, warn] = useState("");
   useEffect(() => {
@@ -747,38 +821,24 @@ export function AlbumsPanel({ job, rows, reload, review }: Props) {
     };
   }, [job?.running]);
   const run = job?.albumList ? job : undefined;
-  const stats = new Map<string, { count: number; missing: number }>();
-  for (const r of rows)
-    for (const id of r.lists ?? []) {
-      const value = stats.get(id) ?? { count: 0, missing: 0 };
-      value.count++;
-      if (!r.date) value.missing++;
-      stats.set(id, value);
-    }
+  const stats = yearStats(rows);
   const enabled =
     lists?.options.filter(
       (l) => lists.enabled.includes(l.id) && stats.has("Roon/" + l.id),
     ) ?? [];
   const filtered = enabled.filter(
     (l) =>
+      (!focus || l.id === focus) &&
       (tab === "All" ||
         (tab === "Missing years") === !!stats.get("Roon/" + l.id)?.missing) &&
       l.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
-  const { visible, pager } = usePages(filtered, tab + query, 12);
-  async function submit(albumList?: string) {
+  const { visible, pager, heading } = usePages(filtered, tab + query, 12);
+  async function submit(albumList: string) {
     working(true);
     warn("");
     try {
-      if (!albumList) await api("match-pause");
-      else
-        await api("playlist-sync", {
-          version: lists?.version,
-          albumList,
-          yearsOnly: true,
-          online: online && lists?.online,
-          apple: online && apple && lists?.online,
-        });
+      if (lists) await request(lookup, lists, true, albumList);
       reload();
     } catch (e) {
       warn(message(e));
@@ -794,48 +854,24 @@ export function AlbumsPanel({ job, rows, reload, review }: Props) {
           dated={rows.filter((x) => x.lists && x.date).length}
         />
       )}
-      {job?.running && (
-        <div className="adminRow">
-          <span>
-            {run ? "Album lookup in progress" : "Another sync is running"}
-          </span>
-          <button className="soft" disabled={busy} onClick={() => submit()}>
-            Pause sync
-          </button>
-        </div>
+      {lists?.online ? (
+        <LookupForm album lookup={lookup} disabled={busy || job?.running} />
+      ) : (
+        <p>Uses Roon and saved album dates.</p>
       )}
-      {lists?.online && (
-        <div className="albumChoices">
-          <label>
-            <input
-              type="checkbox"
-              checked={online}
-              disabled={busy || job?.running}
-              onChange={(e) => setOnline(e.target.checked)}
-            />
-            Search MusicBrainz
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={online && apple}
-              disabled={!online || busy || job?.running}
-              onChange={(e) => setApple(e.target.checked)}
-            />
-            Also search Apple
-          </label>
-          <p>
-            Roon and saved album dates are checked first. Online lookup sends
-            the album title and artist to the selected services.
-          </p>
-        </div>
+      {focus ? (
+        <button className="textBtn" onClick={() => setFocus(undefined)}>
+          Show all playlists
+        </button>
+      ) : (
+        <Filters
+          {...{ query, search, choose }}
+          label="Find a synced playlist"
+          active={tab}
+          tabs={["All", "Missing years", "All dated"]}
+        />
       )}
-      <Filters
-        {...{ query, search, choose }}
-        label="Find a synced playlist"
-        active={tab}
-        tabs={["All", "Missing years", "Complete"]}
-      />
+      {heading}
       {error && (
         <p role="alert" className="adminError">
           {error}
@@ -844,21 +880,33 @@ export function AlbumsPanel({ job, rows, reload, review }: Props) {
       {!lists && !error && <p>Loading saved playlists…</p>}
       {lists && !visible.length && (
         <p>
-          {enabled.length
-            ? "No playlists match these filters."
-            : "Sync a playlist on the Playlists page first."}
+          {enabled.length ? (
+            "No playlists match these filters."
+          ) : (
+            <button className="textBtn" onClick={() => go("playlists")}>
+              Import playlists
+            </button>
+          )}
         </p>
       )}
       {visible.map((l) => {
         const deck = "Roon/" + l.id,
-          { count, missing } = stats.get(deck)!;
+          {
+            count,
+            missing,
+            suggested,
+            review: needsReview,
+            approved,
+          } = stats.get(deck)!;
         return (
           <article className="adminRow" key={l.id}>
             <div>
               <small>Roon playlist</small>
               <strong>{l.name}</strong>
               <p>
-                {count - missing} of {count} songs dated · {missing} missing
+                {count - missing} of {count} dated · {missing} Missing ·{" "}
+                {suggested} Suggested · {needsReview} Needs review · {approved}{" "}
+                Approved
               </p>
             </div>
             <div>

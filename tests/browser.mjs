@@ -267,7 +267,7 @@ try {
   await guest.getByText("Waterloo", { exact: true }).click();
   await guest.locator("dialog").waitFor({ state: "detached" });
   await button(host, "Host settings").click();
-  await host.getByRole("button", { name: /^Card mappings 2/ }).click();
+  await host.getByRole("button", { name: /^Saved mappings 2/ }).click();
   await host.locator(".mapping").filter({ hasText: "Waterloo" }).waitFor();
   assert(
     await host
@@ -329,13 +329,15 @@ try {
     await capture(host, "layout-" + width);
   }
   await button(host, "Host settings").click();
-  await host.getByRole("link", { name: "Card library" }).click();
+  await host.getByRole("link", { name: "Songs for this game" }).click();
   await button(host, "Recordings").click();
   await button(host, "Review DEMO 90003").click();
   await button(host, "Remove manual match").click();
   await button(host, "Remove link").click();
   await host.getByText(/Manual link removed/).waitFor();
-  await button(host, "Match all cards").click();
+  await host
+    .getByRole("button", { name: /^Check \d+ unchecked or failed/ })
+    .click();
   await host.getByText(/Check complete/).waitFor();
   await host.setViewportSize({ width: 1366, height: 930 });
   await capture(host, "library");
@@ -396,7 +398,7 @@ try {
   assert.equal(saves.length, 3);
   assert.equal(saves[2].index, 1);
   assert.equal(await host.locator("dialog").count(), 0);
-  await host.getByRole("button", { name: /^All cards/ }).click();
+  await host.getByLabel("Recording status").selectOption("all");
   const linked = host.getByRole("article", { name: "DEMO 90003" });
   await linked
     .locator(".libRecording")
@@ -459,7 +461,7 @@ try {
   await button(host, "Done").click();
   await guest.getByLabel("Host PIN").fill("0009");
   await button(guest, "Unlock host controls").click();
-  await guest.getByRole("heading", { name: "Match cards" }).waitFor();
+  await guest.getByRole("heading", { name: "Recordings" }).waitFor();
   assert.deepEqual(errors, []);
   console.log(
     engine.name() +

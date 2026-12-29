@@ -273,7 +273,7 @@ export class Room extends EventEmitter {
   mapping(key) {
     check(
       typeof key === "string" && Object.hasOwn(this.cards.overrides, key),
-      "This mapping has changed. Reopen Card mappings.",
+      "This mapping has changed. Reopen Saved mappings.",
       409,
     );
     return this.cards.overrides[key];
@@ -672,7 +672,28 @@ export class Room extends EventEmitter {
     )
       hostRequired(user);
     if (action === "game-sources" || action === "game-sources-save")
-      return gameSources(this, user, action === "game-sources" ? null : body);
+      return gameSources(
+        this,
+        user,
+        action === "game-sources" ? (body.preview ?? null) : body,
+        action === "game-sources",
+        body.rules,
+      );
+    if (
+      ["library-status", "library-pause", "library-resume"].includes(action)
+    ) {
+      check(
+        !this.home && !this.delegated,
+        "Use the Home library for sync jobs.",
+        403,
+      );
+      return {
+        job:
+          action === "library-status"
+            ? this.library.status()
+            : this.library.control(body.id, action === "library-resume"),
+      };
+    }
     if (action === "review-flags" || action === "resolve-flag") {
       check(
         !this.home && !this.delegated,
@@ -704,16 +725,31 @@ export class Room extends EventEmitter {
     if (action === "match-start") return this.library.start(body);
     if (action === "match-pause") return this.library.pause();
     if (action === "year-save") {
-      const result = this.library.saveYear(body);
       const turn = this.card?.turn;
-      if (
+      const rescore =
         !this.scanning &&
         this.card?.key === body.key &&
-        !body.remove &&
+        body.remove !== true &&
         this.table.canCorrect &&
-        body.year !== turn.scoredDate.year
-      )
-        this.table.correctYear(body.year);
+        body.year !== turn.scoredDate.year;
+      if (body.confirmRound !== undefined)
+        check(
+          rescore && body.confirmRound === this.card.round,
+          "The turn changed. Check the year again.",
+          409,
+        );
+      if (rescore && body.confirmRound === undefined) {
+        this.library.validateYear(body);
+        return {
+          confirmation: {
+            round: this.card.round,
+            team: this.card.team,
+            year: turn.scoredDate.year,
+          },
+        };
+      }
+      const result = this.library.saveYear(body);
+      if (rescore) this.table.correctYear(body.year);
       this.changed();
       return result;
     }
@@ -932,6 +968,12 @@ export class Room extends EventEmitter {
             mappings: Object.entries(this.cards.overrides).map(
               ([key, track]) => ({
                 key,
+                reference: this.library.items.has(key)
+                  ? {
+                      deck: this.library.items.get(key).deck,
+                      number: this.library.items.get(key).number,
+                    }
+                  : undefined,
                 ...cardAnswer(track, this.cards.source(key)),
                 query: searchTerms(track),
               }),
